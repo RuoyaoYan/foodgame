@@ -976,7 +976,7 @@
       const cost = !f ? z.unlockCost : FM.upgradeCosts[f.level - 1];
       return `<div class="card">${emoArt(z.emoji, "l", "hw-" + z.id)}
         <div class="name">${f ? T("{0} 升到 Lv.{1}", z.name, f.level + 1) : T("开垦{0}", z.name)}</div>
-        <div class="meta">${f ? T("现在 Lv.{0}：新食材、多一个收获点、掉得更多", f.level) : T("新的农场区域")}</div>
+        <div class="meta">${f ? T("现在 Lv.{0}：新食材、多一个收获点", f.level) : T("新的农场区域")}</div>
         <div class="row">${cost !== undefined
           ? `<button data-zone="${z.id}" ${G() < cost ? "disabled" : ""}>🪙 ${fmt(cost)}</button>`
           : `<span class="meta">${T("已满级")}</span>`}</div></div>`;
