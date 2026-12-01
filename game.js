@@ -74,7 +74,7 @@
   // 旧存档迁移：v0.4 之前的食材 id 合并/改名，旧农场格式清空
   function migrate(st, raw) {
     const RENAME = { minced_pork: "pork", pork_belly: "pork", tenderloin: "pork", tofu_skin: "tofu",
-      pecorino: "cheese", cream_cheese: "cheese", milk_cheese: "cheese", raw_noodles: "noodles",
+      pecorino: "cheese", cream_cheese: "cheese", milk_cheese: "cheese", herring: "fish_fillet", shiratama_flour: "glutinous_rice", shiratama: "glutinous_rice", sakura_paste: "sakura", natural_yeast: "yeast", brandy: "liquor", raw_noodles: "noodles",
       spaghetti: "noodles", chili: "spicy_spice", sichuan_pepper: "spicy_spice", scallion: "onion", nori: "seaweed" };
     const DROP = ["sweet_paste", "doubanjiang", "yellow_paste", "guanciale", "garlic_sprout"];
     const fixMap = obj => {
