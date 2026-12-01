@@ -748,27 +748,26 @@
   // ---------- 特别订单 & 明信片 ----------
   const pick = a => a[Math.floor(Math.random() * a.length)];
   const rint = (lo, hi) => lo + Math.floor(Math.random() * (hi - lo + 1));
-  const itemMatch = (it, d) => it.dish ? d.id === it.dish : it.method ? d.method === it.method : d.city === it.city;
+  const itemMatch = (it, d) => it.dish ? d.id === it.dish : (!it.method || d.method === it.method) && (!it.city || d.city === it.city);
   function spawnOrder() {
-    // 可以点还没研发的菜：只要这道菜所在的书需要的国家都已开通（玩家买得到书、做得出来）
-    const got = D.dishes.filter(d => { const b = bookOf(d.id); return b && BOOK_CITIES[b.id].every(c => S.cities.includes(c)); });
-    if (!got.length) return false;
-    const city = pick(S.cities);
-    const cards = D.postcards.filter(p => p.city === city); if (!cards.length) return false;
+    // 特别顾客只点家乡菜：这道菜属于顾客的国家，并且所在食谱书需要的国家都已开通（可以是还没研发的菜）
+    const avail = d => { const b = bookOf(d.id); return b && BOOK_CITIES[b.id].every(c => S.cities.includes(c)); };
+    const localOf = c => D.dishes.filter(d => d.city === c && avail(d));
+    const cities = S.cities.filter(c => localOf(c).length && D.postcards.some(p => p.city === c));
+    if (!cities.length) return false;
+    const city = pick(cities), local = localOf(city);
+    const cards = D.postcards.filter(p => p.city === city);
     const busy = S.orders.map(o => o.card);
     const free = cards.filter(p => !busy.includes(p.id));   // 顾客随机来，只避免同一位同时下两张单
     const card = pick(free.length ? free : cards);
-    const local = got.filter(d => d.city === city);
-    const conds = [];
-    if (local.length) conds.push({ city });
-    const ms = [...new Set(got.map(d => d.method))];
-    if (ms.length) conds.push({ method: pick(ms) });
     let items;
-    if (Math.random() < OD.specificChance || !conds.length) {
-      const src = local.length && Math.random() < 0.7 ? local : got;
-      const a = pick(src), b = got.length > 1 && Math.random() < 0.3 ? pick(got.filter(d => d.id !== a.id)) : null;
+    if (Math.random() < OD.specificChance) {
+      const a = pick(local), b = local.length > 1 && Math.random() < 0.3 ? pick(local.filter(d => d.id !== a.id)) : null;
       items = [a, b].filter(Boolean).map(d => ({ dish: d.id, n: rint(1, 3) }));
-    } else items = [{ ...pick(conds), n: rint(2, 4) }];
+    } else {
+      const ms = [...new Set(local.map(d => d.method))];
+      items = [Math.random() < 0.5 ? { city, n: rint(2, 4) } : { city, method: pick(ms), n: rint(2, 3) }];
+    }
     S.orders.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), card: card.id, city, items });
     return true;
   }
@@ -793,7 +792,7 @@
       const d = DISH[it.dish];
       return `${d.emoji} ${d.name} ×${it.n}` + (S.dishes.includes(d.id) ? "" : ` <span class="meta">${T("（还没研发 · 在《{0}》里）", bookOf(d.id).name)}</span>`);
     }
-    if (it.method) return T("任意「{0}」的料理 ×{1}", METHOD[it.method].name, it.n);
+    if (it.method) return T("任意{0}{1}的「{2}」料理 ×{3}", CITY[it.city].emoji, CITY[it.city].name, METHOD[it.method].name, it.n);
     return T("任意{0}{1}料理 ×{2}", CITY[it.city].emoji, CITY[it.city].name, it.n);
   }
   function postcardHtml(p, fresh) {
