@@ -1070,14 +1070,14 @@ window.GAME_DATA = {
     {"id":"tiramisu_gelato","no":715,"name":"提拉米苏意式冰淇淋","emoji":"🍨","city":"italy","ingredients":["milk","cheese","coffee_bean"],"method":"freeze","hint":"咖啡的香、奶酪的滑，还有一点点可可。","recipePrice":320,"sellPrice":160,"story":"原名 Gelato al tiramisù（意大利语）。把提拉米苏的味道做成冰淇淋，咖啡、奶酪的香和一点可可，是意大利冰淇淋店里的人气口味。"}
   ],
 
-  // 农场（参考《洋果子店》）：每个区域点一下随机掉落一份池子里的食材，然后冷却；升级后加入下一级池子的食材、多一个收获点、掉得更多。
-  // pool[0] 是 Lv1 就有的食材，pool[1] Lv2 加入，pool[2] Lv3 加入；食材所属国家没开通时不会掉。unlockCost 为 0 的区域开局就有。
-  "farm": {"cooldownSec":45,"upgradeCosts":[1500,5000],"drops":[[5,6],[5,6],[5,6]],"zones":[
-      {"id":"veg","name":"菜地","emoji":"🥬","unlockCost":0,"pool":[["bean_sprout","broad_bean","carrot","celery","mung_bean","napa_cabbage","pea","peanut","red_bean","rice","soybean","black_sesame","chive","daikon"],["garlic","ginger","glutinous_rice","green_bean","potato","sweet_potato","wheat","corn","eggplant","mugwort","rye","spicy_spice","spinach","tomato"],["cucumber","lettuce","lotus_root","mint","mushroom","onion","pumpkin","green_pepper","bamboo_shoot","coffee_bean","black_pepper","edible_rose","matcha","tea_leaf"]]},
-      {"id":"pens","name":"畜栏","emoji":"🐄","unlockCost":0,"pool":[["custard","egg","milk","sausage","pork"],["duck_blood","chicken","butter","condensed_milk","bacon","cream"],["duck","sheep_milk","beef","lamb","goose"]]},
-      {"id":"mill","name":"磨坊","emoji":"🌾","unlockCost":0,"pool":[["baking_powder","soy_flour","starch","wheat_flour"],["cinnamon","curry_powder","buckwheat_flour","gelatin"],["warabi_flour","yeast","butter_crust","shiratama_flour"]]},
-      {"id":"orchard","name":"果园","emoji":"🍎","unlockCost":800,"pool":[["apple","banana","lemon","mandarin","orange","plum","almond","cacao","chestnut"],["grape","pomelo","blueberry","cranberry","mixed_nuts","peach","pear","pineapple","strawberry","watermelon"],["avocado","cherry","mango","raspberry","vanilla","fig","melon","muscat","white_strawberry"]]},
-      {"id":"other","name":"其他","emoji":"📦","unlockCost":1200,"pool":[["water","salt","sugar","vinegar","soy_sauce","food_coloring","kelp","liquor","seaweed","shiratama"],["agar","canned_fruit","consomme","honey","koji","kuromitsu","natural_yeast","sakura","sparkling_water","tapioca","chocolate"],["olive_oil","sakura_paste","brandy","herring","mentaiko","shrimp","fish_fillet","shellfish","crab","gold_leaf"]]}
+  // 农场（参考《洋果子店》）：每个区域点一下收获点，随机掉落 drops 份池子里的食材，然后冷却 cooldownSec 秒。
+  // 农场等级 = 已开通的国家数：只有已开通国家的食材会掉；每 spotsEvery 级多一个收获点，最多 maxSpots 个。unlockCost 为 0 的区域开局就有，其余去五金店开垦。
+  "farm": {"cooldownSec":45,"drops":[5,6],"spotsEvery":3,"maxSpots":5,"zones":[
+      {"id":"veg","name":"菜地","emoji":"🥬","unlockCost":0,"pool":["bean_sprout","broad_bean","carrot","celery","mung_bean","napa_cabbage","pea","peanut","red_bean","rice","soybean","black_sesame","chive","daikon","garlic","ginger","glutinous_rice","green_bean","potato","sweet_potato","wheat","corn","eggplant","mugwort","rye","spicy_spice","spinach","tomato","cucumber","lettuce","lotus_root","mint","mushroom","onion","pumpkin","green_pepper","bamboo_shoot","coffee_bean","black_pepper","edible_rose","matcha","tea_leaf"]},
+      {"id":"pens","name":"畜栏","emoji":"🐄","unlockCost":0,"pool":["custard","egg","milk","sausage","pork","duck_blood","chicken","butter","condensed_milk","bacon","cream","duck","sheep_milk","beef","lamb","goose"]},
+      {"id":"mill","name":"磨坊","emoji":"🌾","unlockCost":0,"pool":["baking_powder","soy_flour","starch","wheat_flour","cinnamon","curry_powder","buckwheat_flour","gelatin","warabi_flour","yeast","butter_crust","shiratama_flour"]},
+      {"id":"orchard","name":"果园","emoji":"🍎","unlockCost":800,"pool":["apple","banana","lemon","mandarin","orange","plum","almond","cacao","chestnut","grape","pomelo","blueberry","cranberry","mixed_nuts","peach","pear","pineapple","strawberry","watermelon","avocado","cherry","mango","raspberry","vanilla","fig","melon","muscat","white_strawberry"]},
+      {"id":"other","name":"其他","emoji":"📦","unlockCost":1200,"pool":["water","salt","sugar","vinegar","soy_sauce","food_coloring","kelp","liquor","seaweed","shiratama","agar","canned_fruit","consomme","honey","koji","kuromitsu","natural_yeast","sakura","sparkling_water","tapioca","chocolate","olive_oil","sakura_paste","brandy","herring","mentaiko","shrimp","fish_fillet","shellfish","crab","gold_leaf"]}
   ]},
 
   "furniture": [

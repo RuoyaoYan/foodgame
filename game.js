@@ -40,7 +40,7 @@
       dishStock: {},          // 成菜库存
       shelfCount: SH.startShelves,
       shelves: [],            // [{dish, count, last}]
-      farm: {},               // 农场区域 { 区域id: { level, spots: [下次可收获的时间戳] } }，开局免费的区域在 normalize 里补上
+      farm: {},               // 农场区域 { 区域id: { spots: [下次可收获的时间戳] } }，开局免费的区域在 normalize 里补上；等级 = 已开通国家数
       furniture: [],
       settings: { music: true, sfx: true, devView: false },
       mastery: {},            // 料理熟练度点数 { 料理id: 点数 }
@@ -117,8 +117,9 @@
   let S = load();
   function normalize() {
     while (S.shelves.length < S.shelfCount) S.shelves.push({ dish: null, count: 0, last: Date.now() });
-    D.farm.zones.forEach(z => { if (!z.unlockCost && !S.farm[z.id]) S.farm[z.id] = { level: 1, spots: [0] }; });
-    Object.values(S.farm).forEach(f => { while (f.spots.length < f.level) f.spots.push(0); });
+    D.farm.zones.forEach(z => { if (!z.unlockCost && !S.farm[z.id]) S.farm[z.id] = { spots: [] }; });
+    const n = farmSpots();
+    Object.values(S.farm).forEach(f => { delete f.level; while (f.spots.length < n) f.spots.push(0); f.spots.length = n; });
   }
   normalize();
 
@@ -146,15 +147,17 @@
   }
   const sellIntervalMs = () => SH.sellIntervalSec * 1000 / (1 + bonus("sellSpeed"));
   // 农场（参考《洋果子店》）：每个区域有几个收获点，点一下随机掉落池子里的食材，然后冷却
+  function farmLv() { return S.cities.length; }   // 农场等级 = 已开通的国家数
+  function farmSpots() { return Math.min(FM.maxSpots, 1 + Math.floor((farmLv() - 1) / FM.spotsEvery)); }
   const farmCdMs = () => FM.cooldownSec * 1000 / (1 + bonus("farmSpeed"));
-  const zonePool = (z, lv) => z.pool.slice(0, lv).flat().filter(id => ING[id] && !ING[id].todo && S.cities.includes(ING[id].city));
+  const zonePool = z => z.pool.filter(id => ING[id] && !ING[id].todo && S.cities.includes(ING[id].city));
   const readySpots = (now = Date.now()) => Object.values(S.farm).reduce((s, f) => s + f.spots.filter(t => t <= now).length, 0);
   // 收获一个点：返回 { 食材id: 份数 }
   function harvest(zid, idx) {
     const f = S.farm[zid], z = ZONE[zid], now = Date.now();
     if (!f || f.spots[idx] > now) return null;
-    const pool = zonePool(z, f.level); if (!pool.length) return null;
-    const [lo, hi] = FM.drops[f.level - 1], n = lo + Math.floor(Math.random() * (hi - lo + 1));
+    const pool = zonePool(z); if (!pool.length) return null;
+    const [lo, hi] = FM.drops, n = lo + Math.floor(Math.random() * (hi - lo + 1));
     const got = {};
     for (let k = 0; k < n; k++) { const id = pool[Math.floor(Math.random() * pool.length)]; got[id] = (got[id] || 0) + 1; addIng(id, 1); }
     f.spots[idx] = now + farmCdMs();
@@ -559,18 +562,16 @@
       if (!f) return `<div class="card plot locked">${emoArt(z.emoji, "l", "zone-" + z.id)}
         <div class="name">${z.name}</div><div class="meta">${T("还没开垦")}</div>
         <div class="row"><button class="ghost" data-goshop="hardware">${T("去五金店开垦")}</button></div></div>`;
-      const pool = zonePool(z, f.level);
-      const next = z.pool[f.level] ? z.pool[f.level].filter(id => ING[id] && !ING[id].todo) : [];
+      const pool = zonePool(z);
       const spots = f.spots.map((t, idx) => {
         const ok = t <= now && pool.length;
         return `<button class="spot ${ok ? "ready" : ""}" data-harvest="${z.id}" data-idx="${idx}" ${ok ? "" : "disabled"}>${ok ? `${z.emoji} ${T("收获")}` : (pool.length ? fmtTime((t - now) / 1000) : T("没有可收的"))}</button>`;
       }).join("");
-      return `<div class="card plot ${f.spots.some(t => t <= now) && pool.length ? "ready" : ""}"><span class="lv">Lv.${f.level}</span>
+      return `<div class="card plot ${f.spots.some(t => t <= now) && pool.length ? "ready" : ""}"><span class="lv">Lv.${farmLv()}</span>
         ${emoArt(z.emoji, "l", "zone-" + z.id)}
         <div class="name">${z.name}</div>
-        <div class="meta">${T("每次收获 {0}～{1} 份，随机掉落：", ...FM.drops[f.level - 1])}</div>
+        <div class="meta">${T("每次收获 {0}～{1} 份，随机掉落：", ...FM.drops)}</div>
         <div class="stash">${pool.length ? pool.map(id => `<span title="${ING[id].name}">${ING[id].emoji}</span>`).join("") : `<span class="meta">${T("开通对应国家后才会长出东西")}</span>`}</div>
-        ${next.length ? `<div class="meta">${T("升到 Lv.{0} 会多出：{1}", f.level + 1, next.map(id => ING[id].name).join("、"))}</div>` : `<div class="meta">${T("已满级")}</div>`}
         <div class="row spots">${spots}</div>
       </div>`;
     }).join("");
@@ -799,7 +800,17 @@
     v.y = Math.max(MAP_FULL.y, Math.min(MAP_FULL.y + MAP_FULL.h - v.h, v.y));
     return v;
   }
+  // 流畅度：水彩滤镜（feTurbulence）每次视角变化都要整张重算，很卡。
+  // 拖动 / 缩放时先关掉滤镜（.moving），每帧最多更新一次视角，停下 180ms 后再打开滤镜。
+  let viewRaf = 0, movingTimer = 0;
   function applyView() {
+    const box = $("worldMap");
+    box.classList.add("moving");
+    clearTimeout(movingTimer);
+    movingTimer = setTimeout(() => box.classList.remove("moving"), 180);
+    if (!viewRaf) viewRaf = requestAnimationFrame(() => { viewRaf = 0; drawView(); });
+  }
+  function drawView() {
     const svg = $("worldMap").querySelector("svg"); if (!svg) return;
     svg.setAttribute("viewBox", `${mapView.x} ${mapView.y} ${mapView.w} ${mapView.h}`);
     const k = Math.max(0.35, mapView.w / MAP_FULL.w);   // 放大时图钉和城市名保持差不多大小
@@ -850,9 +861,22 @@
       const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
       if (Math.abs(dx) + Math.abs(dy) > 4) { moved = true; box.classList.add("dragging"); }
       mapView = clampView({ ...mapView, x: drag.vx - dx / r.width * mapView.w, y: drag.vy - dy / r.height * mapView.h });
-      applyView();
+      // 拖动时只用 CSS 平移整张图（显卡做，几乎不耗时），松手后再真正改 viewBox
+      const svg = box.querySelector("svg");
+      if (svg) {
+        box.classList.add("moving"); clearTimeout(movingTimer);
+        svg.style.transform = `translate(${(drag.vx - mapView.x) / mapView.w * r.width}px, ${(drag.vy - mapView.y) / mapView.h * r.height}px)`;
+      }
     });
-    const end = e => { pointers.delete(e.pointerId); if (pointers.size < 2) pinch = null; if (!pointers.size) { drag = null; box.classList.remove("dragging"); } };
+    const end = e => {
+      if (!pointers.has(e.pointerId)) return;
+      pointers.delete(e.pointerId); if (pointers.size < 2) pinch = null;
+      if (!pointers.size) {
+        const svg = box.querySelector("svg");
+        if (drag && svg && svg.style.transform) { svg.style.transform = ""; applyView(); }
+        drag = null; box.classList.remove("dragging");
+      }
+    };
     window.addEventListener("pointerup", end); window.addEventListener("pointercancel", end);
     // 拖动后松手不算点击
     box.addEventListener("click", e => { if (moved) { e.stopPropagation(); moved = false; } }, true);
@@ -860,10 +884,14 @@
     $("mapZoomOut").addEventListener("click", () => zoomAt(1 / 1.5));
     $("mapZoomReset").addEventListener("click", () => { mapView = { ...MAP_FULL }; applyView(); });
   })();
+  let worldKey = "";
   function renderWorld() {
+    const key = S.cities.join(",") + "|" + I18N.lang;
+    if (key === worldKey && $("worldMap").querySelector("svg")) return;   // 已开通的国家没变就不重画整张地图
+    worldKey = key;
     $("worldMap").innerHTML = WorldMap.render(
       D.cities.map(c => ({ ...c, open: S.cities.includes(c.id) })), D.config.startCity);
-    applyView();
+    drawView();
   }
   function cityProgress(id) {
     const total = D.dishes.filter(d => d.city === id).length;
@@ -909,10 +937,10 @@
     const go = e.target.dataset.go, un = e.target.dataset.unlock;
     if (go) { streetTab = "food"; switchTab("market"); }
     if (un && spend(CITY[un].unlockCost)) {
-      S.cities.push(un); save();
-      const farmNew = D.farm.zones.flatMap(z => z.pool.flat()).filter(id => ING[id] && !ING[id].todo && ING[id].city === un).map(id => ING[id].emoji + ING[id].name).join("、");
+      S.cities.push(un); normalize(); save();
+      const farmNew = D.farm.zones.flatMap(z => z.pool).filter(id => ING[id] && !ING[id].todo && ING[id].city === un).map(id => ING[id].emoji + ING[id].name).join("、");
       showModal(`<div class="big">✈️</div><h2>${T("{0}航线已开通！", CITY[un].name)}</h2>
-        <p>${CITY[un].desc}<br>${T("去当地集市看看有什么新食材吧。")}${farmNew ? `<br>${T("农场里也会长出 {0} 啦。", farmNew)}` : ""}</p>
+        <p>${CITY[un].desc}<br>${T("去当地集市看看有什么新食材吧。")}${farmNew ? `<br>${T("农场升到 Lv.{0}，也会长出 {1} 啦。", farmLv(), farmNew)}` : ""}</p>
         <button class="primary" data-close>${T("出发")}</button>`);
       streetTab = "food"; switchTab("market");
     }
@@ -971,15 +999,13 @@
         <div class="row">${own ? `<span class="meta">${T("✔ 已解锁")}</span>`
           : `<button data-method-buy="${m.id}" ${G() < m.unlockCost ? "disabled" : ""}>🪙 ${fmt(m.unlockCost)}</button>`}</div></div>`;
     }).join("");
-    const zoneCards = D.farm.zones.map(z => {
+    const zoneCards = D.farm.zones.filter(z => z.unlockCost).map(z => {
       const f = S.farm[z.id];
-      const cost = !f ? z.unlockCost : FM.upgradeCosts[f.level - 1];
       return `<div class="card">${emoArt(z.emoji, "l", "hw-" + z.id)}
-        <div class="name">${f ? T("{0} 升到 Lv.{1}", z.name, f.level + 1) : T("开垦{0}", z.name)}</div>
-        <div class="meta">${f ? T("现在 Lv.{0}：新食材、多一个收获点", f.level) : T("新的农场区域")}</div>
-        <div class="row">${cost !== undefined
-          ? `<button data-zone="${z.id}" ${G() < cost ? "disabled" : ""}>🪙 ${fmt(cost)}</button>`
-          : `<span class="meta">${T("已满级")}</span>`}</div></div>`;
+        <div class="name">${T("开垦{0}", z.name)}</div>
+        <div class="meta">${T("新的农场区域")}</div>
+        <div class="row">${f ? `<span class="meta">${T("✔ 已开垦")}</span>`
+          : `<button data-zone="${z.id}" ${G() < z.unlockCost ? "disabled" : ""}>🪙 ${fmt(z.unlockCost)}</button>`}</div></div>`;
     }).join("");
     const extraShelf = S.shelfCount - SH.startShelves;
     const shelf = `<div class="card">${emoArt("🧺", "l", "hw-shelf")}
@@ -1017,10 +1043,9 @@
       if (spend(m.unlockCost)) { S.methods.push(m.id); save(); toast(`${T("解锁了新做法：")}${m.emoji} ${m.name}`); renderAll(); }
     }
     if (t.dataset.zone) {
-      const z = ZONE[t.dataset.zone], f = S.farm[z.id], cost = f ? FM.upgradeCosts[f.level - 1] : z.unlockCost;
-      if (cost !== undefined && spend(cost)) {
-        if (f) { f.level++; f.spots.push(0); toast(T("{0}升到 Lv.{1}！", z.name, f.level)); }
-        else { S.farm[z.id] = { level: 1, spots: [0] }; toast(T("开垦了{0}！", z.name)); }
+      const z = ZONE[t.dataset.zone];
+      if (!S.farm[z.id] && spend(z.unlockCost)) {
+        S.farm[z.id] = { spots: [] }; toast(T("开垦了{0}！", z.name));
         normalize(); save(); renderAll();
       }
     }
