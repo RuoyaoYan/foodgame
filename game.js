@@ -750,7 +750,8 @@
   const rint = (lo, hi) => lo + Math.floor(Math.random() * (hi - lo + 1));
   const itemMatch = (it, d) => it.dish ? d.id === it.dish : it.method ? d.method === it.method : d.city === it.city;
   function spawnOrder() {
-    const got = D.dishes.filter(d => S.dishes.includes(d.id));
+    // 可以点还没研发的菜：只要这道菜所在的书需要的国家都已开通（玩家买得到书、做得出来）
+    const got = D.dishes.filter(d => { const b = bookOf(d.id); return b && BOOK_CITIES[b.id].every(c => S.cities.includes(c)); });
     if (!got.length) return false;
     const city = pick(S.cities);
     const cards = D.postcards.filter(p => p.city === city); if (!cards.length) return false;
@@ -788,7 +789,10 @@
   }
   const orderHave = it => D.dishes.reduce((s, d) => s + (itemMatch(it, d) ? S.dishStock[d.id] || 0 : 0), 0);
   function itemText(it) {
-    if (it.dish) { const d = DISH[it.dish]; return `${d.emoji} ${d.name} ×${it.n}`; }
+    if (it.dish) {
+      const d = DISH[it.dish];
+      return `${d.emoji} ${d.name} ×${it.n}` + (S.dishes.includes(d.id) ? "" : ` <span class="meta">${T("（还没研发 · 在《{0}》里）", bookOf(d.id).name)}</span>`);
+    }
     if (it.method) return T("任意「{0}」的料理 ×{1}", METHOD[it.method].name, it.n);
     return T("任意{0}{1}料理 ×{2}", CITY[it.city].emoji, CITY[it.city].name, it.n);
   }
