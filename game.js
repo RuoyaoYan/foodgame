@@ -755,8 +755,8 @@
     const city = pick(S.cities);
     const cards = D.postcards.filter(p => p.city === city); if (!cards.length) return false;
     const busy = S.orders.map(o => o.card);
-    const fresh = cards.filter(p => !S.postcards.includes(p.id) && !busy.includes(p.id));
-    const card = pick(fresh.length ? fresh : cards);
+    const free = cards.filter(p => !busy.includes(p.id));   // 顾客随机来，只避免同一位同时下两张单
+    const card = pick(free.length ? free : cards);
     const local = got.filter(d => d.city === city);
     const conds = [];
     if (local.length) conds.push({ city });
