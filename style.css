@@ -649,3 +649,23 @@ html[lang="ja"] .bottom-nav button { font-size: 11px; }
 .cx-dot.on { background: var(--accent); }
 .codex-pg { font: 16px var(--hand); margin: 0 10px; text-align: center; }
 .codex-pg input { width: 46px; font: inherit; text-align: center; border: 1.5px solid var(--line); border-radius: 6px; background: #fffdf7; color: var(--ink); }
+
+/* 特别订单 & 明信片 */
+.nav-badge { position: absolute; top: 2px; right: 8px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: #d9534f; color: #fff; font-size: 11px; line-height: 18px; text-align: center; }
+.bottom-nav button { position: relative; }
+.orders .order { text-align: left; }
+.orders .order.ready { box-shadow: 0 0 0 2px var(--accent-2) inset; }
+.order-item { margin: 4px 0; font-size: 14px; }
+.postcard { position: relative; margin: 8px auto; max-width: 420px; padding: 16px 18px 14px; background: #fffaf0; border: 1px solid #e3d6bd; border-radius: 6px; box-shadow: 0 3px 10px rgba(80,60,30,.15); text-align: left; }
+.pc-stamp { position: absolute; top: 10px; right: 12px; width: 40px; height: 48px; border: 2px dashed #c9a77a; border-radius: 3px; display: grid; place-items: center; font-size: 24px; background: #fff; transform: rotate(4deg); }
+.pc-pic { height: 140px; display: grid; place-items: center; font-size: 72px; background: linear-gradient(#e8f2f6, #f6efe0); border-radius: 4px; margin: 0 52px 10px 0; overflow: hidden; }
+.pc-pic img { width: 100%; height: 100%; object-fit: cover; }
+.pc-title { font-weight: 700; font-size: 17px; margin-bottom: 6px; }
+.pc-text { line-height: 1.7; font-size: 14px; }
+.pc-from { margin-top: 8px; text-align: right; font-size: 13px; color: #8a7357; }
+.pc-mini { cursor: pointer; }
+.pc-mini-pic { height: 64px; display: grid; place-items: center; font-size: 40px; background: linear-gradient(#e8f2f6, #f6efe0); border-radius: 4px; margin-bottom: 4px; overflow: hidden; }
+.pc-mini-pic img { width: 100%; height: 100%; object-fit: cover; }
+.pc-mini.locked { cursor: default; opacity: .55; }
+.pc-mini.locked .pc-mini-pic { font-size: 28px; color: #a99; }
+.orders > p { grid-column: 1 / -1; }

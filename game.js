@@ -9,6 +9,8 @@
   const CITY = Object.fromEntries(D.cities.map(c => [c.id, c]));
   const DISH = Object.fromEntries(D.dishes.map(d => [d.id, d]));
   const ZONE = Object.fromEntries(D.farm.zones.map(z => [z.id, z]));
+  const PCARD = Object.fromEntries(D.postcards.map(p => [p.id, p]));
+  const OD = D.orders;
   const FURN = Object.fromEntries(D.furniture.map(f => [f.id, f]));
   const METHOD = Object.fromEntries(D.methods.map(m => [m.id, m]));
   // todo = 开发中：只进图鉴，不能买、种、做
@@ -38,6 +40,9 @@
       recipes: [],            // 已购买的菜谱
       seenIngs: [],           // 见过的食材（食材图鉴）
       dishStock: {},          // 成菜库存
+      orders: [],             // 特别订单 [{id, card, city, items:[{dish|method|city, n}]}]
+      orderNext: 0,           // 下一张特别订单出现的时间戳
+      postcards: [],          // 收集到的明信片 id
       shelfCount: SH.startShelves,
       shelves: [],            // [{dish, count, last}]
       farm: {},               // 农场区域 { 区域id: { spots: [下次可收获的时间戳] } }，开局免费的区域在 normalize 里补上；等级 = 已开通国家数
@@ -87,6 +92,9 @@
     st.processed = [...new Set((st.processed || []).map(k => RENAME[k] || k))].filter(k => ING[k]);
     st.dishes = (st.dishes || []).filter(k => DISH[k]);
     // 已删除的菜：从成菜库存和货架上清掉
+    st.postcards = (st.postcards || []).filter(id => PCARD[id]);
+    st.orders = (st.orders || []).filter(o => o && PCARD[o.card] && Array.isArray(o.items) && o.items.every(it => !it.dish || DISH[it.dish]));
+    if (typeof st.orderNext !== "number") st.orderNext = 0;
     st.dishStock = Object.fromEntries(Object.entries(st.dishStock || {}).filter(([k]) => DISH[k]));
     (st.shelves || []).forEach(sh => { if (sh.dish && !DISH[sh.dish]) { sh.dish = null; sh.count = 0; } });
     st.recipes = (st.recipes || []).filter(k => DISH[k]);
@@ -246,14 +254,14 @@
   }
 
   // ---------- 美术：图片位置 + 水彩贴纸 ----------
-  // 把图片放到 images/ingredients/<食材id>.png 或 images/dishes/<料理id>.png 就会自动替换 emoji
+  // 把图片放到 images/ingredients/<食材id>.png、images/dishes/<料理id>.png 或 images/postcards/<明信片id>.png 就会自动替换 emoji
   const WASH = ["#f4c3a6", "#c8dcae", "#b9d5e4", "#f3db97", "#eeb3ab", "#d3c5e6", "#f1cf9f", "#bfe0d2"];
   const artOK = {};
   function washOf(id) { let h = 0; for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return WASH[h % WASH.length]; }
   const artSrc = (kind, id) => `images/${kind}/${id}.png`;
   let artDirty = false;
   function preloadArt() {
-    const jobs = [...D.ingredients.map(i => ["ingredients", i.id]), ...D.dishes.map(d => ["dishes", d.id])];
+    const jobs = [...D.ingredients.map(i => ["ingredients", i.id]), ...D.dishes.map(d => ["dishes", d.id]), ...D.postcards.map(p => ["postcards", p.id])];
     const idle = window.requestIdleCallback || (fn => setTimeout(fn, 60));
     (function batch() {          // 每批 20 张，放在空闲时间里，不和首屏抢带宽 / 主线程
       jobs.splice(0, 20).forEach(([kind, id]) => {
@@ -349,6 +357,7 @@
     if (homeSub === "storage") renderStorage();
     if (homeSub === "furniture") renderFurniture();
     if (homeSub === "achievements") renderAchievements();
+    if (homeSub === "postcards") renderPostcards();
   }
   function renderRoom() {
     const items = S.furniture.map(id => {
@@ -736,7 +745,128 @@
   });
 
   // ---------- 店铺 ----------
+  // ---------- 特别订单 & 明信片 ----------
+  const pick = a => a[Math.floor(Math.random() * a.length)];
+  const rint = (lo, hi) => lo + Math.floor(Math.random() * (hi - lo + 1));
+  const itemMatch = (it, d) => it.dish ? d.id === it.dish : it.method ? d.method === it.method : d.city === it.city;
+  function spawnOrder() {
+    const got = D.dishes.filter(d => S.dishes.includes(d.id));
+    if (!got.length) return false;
+    const city = pick(S.cities);
+    const cards = D.postcards.filter(p => p.city === city); if (!cards.length) return false;
+    const busy = S.orders.map(o => o.card);
+    const fresh = cards.filter(p => !S.postcards.includes(p.id) && !busy.includes(p.id));
+    const card = pick(fresh.length ? fresh : cards);
+    const local = got.filter(d => d.city === city);
+    const conds = [];
+    if (local.length) conds.push({ city });
+    const ms = [...new Set(got.map(d => d.method))];
+    if (ms.length) conds.push({ method: pick(ms) });
+    let items;
+    if (Math.random() < OD.specificChance || !conds.length) {
+      const src = local.length && Math.random() < 0.7 ? local : got;
+      const a = pick(src), b = got.length > 1 && Math.random() < 0.3 ? pick(got.filter(d => d.id !== a.id)) : null;
+      items = [a, b].filter(Boolean).map(d => ({ dish: d.id, n: rint(1, 3) }));
+    } else items = [{ ...pick(conds), n: rint(2, 4) }];
+    S.orders.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), card: card.id, city, items });
+    return true;
+  }
+  // 能不能交付：先满足点名的菜，再用库存最多的菜去凑条件。返回 [{dish, n}] 或 null
+  function orderPlan(o) {
+    const left = { ...S.dishStock }, plan = {};
+    const items = o.items.slice().sort((a, b) => (b.dish ? 1 : 0) - (a.dish ? 1 : 0));
+    for (const it of items) {
+      let need = it.n;
+      const cand = D.dishes.filter(d => (left[d.id] || 0) > 0 && itemMatch(it, d)).sort((a, b) => left[b.id] - left[a.id]);
+      for (const d of cand) {
+        const k = Math.min(need, left[d.id]); left[d.id] -= k; plan[d.id] = (plan[d.id] || 0) + k; need -= k;
+        if (!need) break;
+      }
+      if (need) return null;
+    }
+    return Object.entries(plan).map(([dish, n]) => ({ dish, n }));
+  }
+  const orderHave = it => D.dishes.reduce((s, d) => s + (itemMatch(it, d) ? S.dishStock[d.id] || 0 : 0), 0);
+  function itemText(it) {
+    if (it.dish) { const d = DISH[it.dish]; return `${d.emoji} ${d.name} ×${it.n}`; }
+    if (it.method) return T("任意「{0}」的料理 ×{1}", METHOD[it.method].name, it.n);
+    return T("任意{0}{1}料理 ×{2}", CITY[it.city].emoji, CITY[it.city].name, it.n);
+  }
+  function postcardHtml(p, fresh) {
+    return `<div class="postcard">
+      <div class="pc-stamp">${CITY[p.city].emoji}</div>
+      <div class="pc-pic">${artOK["postcards/" + p.id] ? `<img src="${artSrc("postcards", p.id)}" alt="">` : `<span>${p.emoji}</span>`}</div>
+      <div class="pc-title">${p.title}</div>
+      <div class="pc-text">${p.text}</div>
+      <div class="pc-from">—— ${p.from} · ${CITY[p.city].name}</div>
+      ${fresh ? `<div class="meta">${T("📮 收到了一张新明信片！可以在“我的家 → 明信片”里再看。")}</div>` : ""}
+    </div>`;
+  }
+  function deliverOrder(id) {
+    const o = S.orders.find(x => x.id === id); if (!o) return;
+    const plan = orderPlan(o); if (!plan) { toast(T("库存不够，先去厨房做菜吧")); return; }
+    let gold = 0;
+    plan.forEach(({ dish, n }) => { S.dishStock[dish] -= n; gold += priceOf(DISH[dish]) * n; });
+    gold = Math.round(gold * OD.goldMult);
+    S.gold += gold; S.orders = S.orders.filter(x => x !== o);
+    const p = PCARD[o.card], fresh = !S.postcards.includes(p.id);
+    if (fresh) S.postcards.push(p.id);
+    save(); renderAll();
+    showModal(`<h3>${T("{0} 的回礼", p.from)}</h3><p>${T("得到 🪙{0}", fmt(gold))}</p>${fresh ? postcardHtml(p, true) : `<p class="meta">${T("（这张明信片你已经有了）")}</p>`}
+      <div class="row"><button class="primary" data-close>${T("好")}</button></div>`);
+  }
+  function renderOrders() {
+    const box = $("orders"); if (!box) return;
+    if (!S.orders.length) { box.innerHTML = `<p class="sub">${T("暂时没有特别订单。玩着玩着，已开通国家的顾客会寄来订单。")}</p>`; return; }
+    box.innerHTML = S.orders.map(o => {
+      const p = PCARD[o.card], ok = !!orderPlan(o), has = S.postcards.includes(p.id);
+      return `<div class="card order ${ok ? "ready" : ""}">
+        <div class="name">${p.emoji} ${T("{0} 的特别订单", p.from)}</div>
+        <div class="meta">${CITY[o.city].emoji} ${CITY[o.city].name}</div>
+        ${o.items.map(it => `<div class="order-item">${itemText(it)} <span class="meta">${T("（现有 {0}）", orderHave(it))}</span></div>`).join("")}
+        <div class="meta">${T("回礼：售价 ×{0} 的金币", OD.goldMult)}${has ? "" : T(" + 📮明信片")}</div>
+        <div class="row"><button data-deliver="${o.id}" ${ok ? "" : "disabled"}>${T("交付")}</button><button class="ghost" data-decline="${o.id}">${T("婉拒")}</button></div>
+      </div>`;
+    }).join("");
+  }
+  function renderOrderBadge() {
+    const b = document.querySelector('[data-tab="shop"]'); if (!b) return;
+    let el = b.querySelector(".nav-badge");
+    if (!S.orders.length) { if (el) el.remove(); return; }
+    if (!el) { el = document.createElement("span"); el.className = "nav-badge"; b.appendChild(el); }
+    el.textContent = S.orders.length;
+  }
+  function checkOrders(now = Date.now()) {
+    if (!S.orderNext) S.orderNext = now + OD.firstAfterSec * 1000;
+    if (now < S.orderNext) return;
+    S.orderNext = now + rint(OD.spawnMinSec, OD.spawnMaxSec) * 1000;
+    if (S.orders.length < OD.max && spawnOrder()) {
+      save(); toast(T("📮 有一张新的特别订单，去店铺看看吧！")); renderOrderBadge();
+      if (currentTab === "shop") renderOrders();
+    }
+  }
+  $("orders").addEventListener("click", e => {
+    const d = e.target.closest("[data-deliver]"); if (d && !d.disabled) return deliverOrder(d.dataset.deliver);
+    const x = e.target.closest("[data-decline]");
+    if (x) { S.orders = S.orders.filter(o => o.id !== x.dataset.decline); save(); renderOrders(); renderOrderBadge(); }
+  });
+  function renderPostcards() {
+    const got = p => DEV() || S.postcards.includes(p.id);
+    $("pcTotal").innerHTML = T("已收集 <b>{0}</b> / {1} 张明信片", D.postcards.filter(got).length, D.postcards.length);
+    $("pcList").innerHTML = D.cities.map(c => {
+      const ps = D.postcards.filter(p => p.city === c.id); if (!ps.length) return "";
+      return `<h3>${c.emoji} ${c.name}</h3><div class="cards small pcs">${ps.map(p => got(p)
+        ? `<div class="card pc-mini" data-pc="${p.id}"><div class="pc-mini-pic">${artOK["postcards/" + p.id] ? `<img src="${artSrc("postcards", p.id)}" alt="">` : p.emoji}</div><div class="name">${p.title}</div><div class="meta">${p.from}</div></div>`
+        : `<div class="card pc-mini locked"><div class="pc-mini-pic">?</div><div class="meta">${T("还没收到")}</div></div>`).join("")}</div>`;
+    }).join("");
+  }
+  $("pcList").addEventListener("click", e => {
+    const c = e.target.closest("[data-pc]"); if (!c) return;
+    showModal(postcardHtml(PCARD[c.dataset.pc]) + `<div class="row"><button class="primary" data-close>${T("好")}</button></div>`);
+  });
+
   function renderShop() {
+    renderOrders();
     const iv = sellIntervalMs(), now = Date.now();
     const bp = bonus("sellPrice"), bs = bonus("sellSpeed");
     $("shopBonus").innerHTML = T("每个货架约 {0} 秒卖出一份", (iv / 1000).toFixed(1)) + (bp ? " " + T("· 卖价 +{0}", pct(bp)) : "") + (bs ? " " + T("· 顾客速度 +{0}", pct(bs)) : "") + " " + T("· 累计卖出 {0} 份", S.sold);
@@ -1167,7 +1297,7 @@
       }
     }
     if (uiAcc > 1) {          // 每秒刷新计时与按钮状态（厨房不刷新，避免打断拖拽）
-      uiAcc = 0; renderTop(); checkAchievements();
+      uiAcc = 0; renderTop(); checkAchievements(); checkOrders(); renderOrderBadge();
       if (currentTab === "shop") renderShop();
       if (currentTab === "farm") renderFarm();
       if (currentTab === "market") renderStreet();

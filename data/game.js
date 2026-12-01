@@ -1192,6 +1192,54 @@ window.GAME_DATA = {
     {"id":"lamp","name":"暖黄吊灯","emoji":"🏮","price":2000,"effect":"sellPrice","value":0.1,"x":50,"y":10}
   ],
 
+  // 特别订单：玩的过程中随机来已开通国家的顾客（明信片上的寄件人），点名要某道菜，或要“某种做法 / 某国的菜”若干份。
+  // 从成菜库存里交付，给售价 goldMult 倍的金币和这位顾客的明信片（已经有了就只给金币）。时间单位秒。
+  "orders": {"firstAfterSec":60,"spawnMinSec":180,"spawnMaxSec":420,"max":3,"goldMult":1.5,"specificChance":0.6},
+  "postcards": [
+    {"id":"pc_china_1","city":"china","emoji":"🏮","title":"灯笼下的夜市","from":"成都的张阿姨","text":"谢谢你的菜！我寄一张夜市的灯笼给你。下次来成都，我请你吃串串。"},
+    {"id":"pc_china_2","city":"china","emoji":"🏔️","title":"桂林的山水","from":"背包客小李","text":"坐竹筏漂过漓江时，我一直在想你做的那道菜。山像水墨画，饭像家里的味道。"},
+    {"id":"pc_china_3","city":"china","emoji":"🧧","title":"过年的团圆饭","from":"北京的王爷爷","text":"全家二十口人围在一张桌上，你的菜被抢光了。新年快乐，明年还找你！"},
+    {"id":"pc_japan_1","city":"japan","emoji":"🌸","title":"哲学之道的樱花","from":"京都的佐藤小姐","text":"樱花开了，我带着你做的点心去赏花。花瓣落在盒子上，好看得舍不得吃。"},
+    {"id":"pc_japan_2","city":"japan","emoji":"🗻","title":"富士山下的早晨","from":"登山的田中先生","text":"天还没亮就出发，在山顶看到了日出。背包里的便当，是这趟旅行最暖的东西。"},
+    {"id":"pc_japan_3","city":"japan","emoji":"🎆","title":"夏日祭的烟花","from":"穿浴衣的小春","text":"烟花在头顶炸开的时候，我正咬着你做的甜点。明年夏天也一起来吧！"},
+    {"id":"pc_france_1","city":"france","emoji":"🗼","title":"塞纳河边的黄昏","from":"巴黎的苏菲","text":"在河边铺一块布，配着你的点心看铁塔亮灯。巴黎人都说好吃，这是很难得的。"},
+    {"id":"pc_france_2","city":"france","emoji":"💜","title":"普罗旺斯的薰衣草","from":"花田里的老奶奶","text":"整片山坡都是紫色的。我把你的配方抄在小本子上，夹了一朵薰衣草。"},
+    {"id":"pc_france_3","city":"france","emoji":"🥐","title":"街角面包店的清晨","from":"面包师皮埃尔","text":"每天四点起床揉面，三十年了。尝到你的手艺，我又有了干劲。"},
+    {"id":"pc_usa_1","city":"usa","emoji":"🗽","title":"纽约的天际线","from":"出差的艾米丽","text":"在摩天楼之间跑了一整天，晚上吃到你做的菜，突然觉得这座城市也挺温柔的。"},
+    {"id":"pc_usa_2","city":"usa","emoji":"🏜️","title":"66 号公路","from":"开房车的一家人","text":"一路向西开了两千公里，孩子们最期待的就是停车吃你的点心。"},
+    {"id":"pc_usa_3","city":"usa","emoji":"🦃","title":"感恩节的长桌","from":"德州的布朗太太","text":"今年的感恩节，我们特别感谢了一位远方的厨师——就是你！"},
+    {"id":"pc_italy_1","city":"italy","emoji":"🛶","title":"威尼斯的贡多拉","from":"船夫马可","text":"我一边划船一边唱歌，客人一边吃你的点心一边鼓掌。今天的小费特别多！"},
+    {"id":"pc_italy_2","city":"italy","emoji":"🍋","title":"阿马尔菲的柠檬园","from":"海边的露琪亚奶奶","text":"柠檬树下的午后最适合吃甜点。下次我教你做柠檬酒。"},
+    {"id":"pc_italy_3","city":"italy","emoji":"🏛️","title":"罗马的老街","from":"学考古的朱利奥","text":"两千年前的石板路上，我捧着你的菜，觉得古罗马人一定也爱吃。"},
+    {"id":"pc_uk_1","city":"uk","emoji":"🫖","title":"下午三点的红茶","from":"伦敦的老绅士","text":"雨下个不停，好在有红茶和你的点心。英国人的幸福就是这么简单。"},
+    {"id":"pc_uk_2","city":"uk","emoji":"🏰","title":"苏格兰的古堡","from":"徒步的艾拉","text":"雾里的城堡像童话一样。我在城墙下分享了你的点心，连守卫都想要一块。"},
+    {"id":"pc_uk_3","city":"uk","emoji":"📚","title":"牛津的图书馆","from":"熬夜的研究生","text":"论文写到凌晨，靠你的点心撑过来了。致谢里我想写上你。"},
+    {"id":"pc_korea_1","city":"korea","emoji":"🏯","title":"景福宫的秋天","from":"首尔的金同学","text":"穿着韩服在宫殿里拍照，休息时吃你的菜，朋友们都问是哪家店。"},
+    {"id":"pc_korea_2","city":"korea","emoji":"🌊","title":"釜山的海边","from":"渔市的朴大叔","text":"海风很咸，你的菜很香。渔市的大家都说，下次一定要来找你。"},
+    {"id":"pc_korea_3","city":"korea","emoji":"❄️","title":"冬夜的路边摊","from":"下班的上班族","text":"零下十度，在帐篷摊子里吃到热乎乎的菜，眼镜都起雾了。谢谢你。"},
+    {"id":"pc_thailand_1","city":"thailand","emoji":"🛕","title":"曼谷的金色寺庙","from":"嘟嘟车司机颂猜","text":"带客人逛完寺庙，我推荐他们吃你的菜，他们回来还特地谢谢我！"},
+    {"id":"pc_thailand_2","city":"thailand","emoji":"🐘","title":"清迈的大象营地","from":"志愿者娜娜","text":"大象吃香蕉，我吃你的点心，我们都很开心。"},
+    {"id":"pc_thailand_3","city":"thailand","emoji":"🏝️","title":"普吉岛的落日","from":"度蜜月的新婚夫妇","text":"海边的晚霞是橘色的，就像你做的那道甜点。这是我们最难忘的一天。"},
+    {"id":"pc_vietnam_1","city":"vietnam","emoji":"🛵","title":"河内的摩托车流","from":"咖啡馆的阿兰","text":"街上的摩托车多得像河流。坐在小板凳上吃你的菜，是我最喜欢的午后。"},
+    {"id":"pc_vietnam_2","city":"vietnam","emoji":"⛵","title":"下龙湾的石岛","from":"船上的厨师","text":"几千座石岛立在海上。我在船上做菜三十年，你的菜让我学到了新东西。"},
+    {"id":"pc_vietnam_3","city":"vietnam","emoji":"🏮","title":"会安的灯笼街","from":"放河灯的小女孩","text":"我在河里放了一盏灯笼，许愿你的小店生意越来越好。"},
+    {"id":"pc_newzealand_1","city":"newzealand","emoji":"🐑","title":"山坡上的羊群","from":"牧场主汤姆","text":"这里羊比人多。我把你的点心分给帮忙剪羊毛的朋友，大家都说下次还要。"},
+    {"id":"pc_newzealand_2","city":"newzealand","emoji":"🌌","title":"特卡波湖的星空","from":"摄影师梅","text":"整夜拍银河，冷得发抖，幸好包里有你的点心。星星和点心一样甜。"},
+    {"id":"pc_newzealand_3","city":"newzealand","emoji":"🥝","title":"奇异果果园","from":"打工度假的小陈","text":"每天摘几千颗奇异果，周末最大的奖励就是你的菜。"},
+    {"id":"pc_australia_1","city":"australia","emoji":"🐨","title":"抱考拉的那天","from":"动物园饲养员","text":"考拉睡了一整天，我却忙了一整天。下班吃到你的菜，累都忘了。"},
+    {"id":"pc_australia_2","city":"australia","emoji":"🏄","title":"邦迪海滩的浪","from":"冲浪的杰克","text":"冲完浪饿坏了，你的菜救了我。浪很大，菜很香。"},
+    {"id":"pc_australia_3","city":"australia","emoji":"🎶","title":"悉尼歌剧院的夜晚","from":"拉大提琴的奥利维亚","text":"演出结束后，乐团在后台分了你的点心。今晚的掌声里，也有你的一份。"},
+    {"id":"pc_turkey_1","city":"turkey","emoji":"🎈","title":"卡帕多奇亚的热气球","from":"早起的游客","text":"天刚亮，几百个热气球一起升空。我在篮子里吃了你的点心，真的像在做梦。"},
+    {"id":"pc_turkey_2","city":"turkey","emoji":"🕌","title":"伊斯坦布尔的集市","from":"卖香料的艾哈迈德","text":"我的店里有一百种香料，但你的菜里有一种我没有的——用心。"},
+    {"id":"pc_turkey_3","city":"turkey","emoji":"☕","title":"博斯普鲁斯海峡的茶","from":"渡轮上的老先生","text":"每天坐渡轮过海峡，一杯茶配一块点心。今天的点心是你做的，格外好吃。"},
+    {"id":"pc_egypt_1","city":"egypt","emoji":"🐪","title":"金字塔前的骆驼","from":"导游哈桑","text":"我的骆驼也想尝尝你的菜，可惜我一口都没留给它。"},
+    {"id":"pc_egypt_2","city":"egypt","emoji":"⛵","title":"尼罗河的帆船","from":"船长穆罕默德","text":"风把帆吹得鼓鼓的，我们吃着你的菜顺流而下，像回到了古代。"},
+    {"id":"pc_egypt_3","city":"egypt","emoji":"🌙","title":"开罗的夜晚","from":"咖啡馆的老板娘","text":"斋月的夜晚，街上灯火通明。开斋时大家分享了你的点心，谢谢你的心意。"},
+    {"id":"pc_argentina_1","city":"argentina","emoji":"💃","title":"布宜诺斯艾利斯的探戈","from":"跳舞的卡拉","text":"跳了一整夜探戈，最后一支舞之前，我偷偷吃了一块你的点心。"},
+    {"id":"pc_argentina_2","city":"argentina","emoji":"🏔️","title":"巴塔哥尼亚的冰川","from":"登山队长迭戈","text":"在冰川前扎营，风大得能把人吹走。你的菜是营地里最受欢迎的东西。"},
+    {"id":"pc_argentina_3","city":"argentina","emoji":"🧉","title":"草原上的马黛茶","from":"高乔牛仔","text":"在潘帕斯草原上，我们轮流喝一杯马黛茶。今天的配茶点心是你做的，大家都举杯敬你。"}
+  ],
+
   // 旧存档迁移用：旧城市 id → 新国家 id；旧食谱书 id → 书里原有的菜
   "migration": {"cityMap":{"chengdu":"china","xian":"china","beijing":"china","guangzhou":"china","harbin":"china","tokyo":"japan","hokkaido":"japan","seoul":"korea","bangkok":"thailand","hanoi":"vietnam","paris":"france","wellington":"newzealand","sydney":"australia","cairo":"egypt","newyork":"usa","newmexico":"usa","buenosaires":"argentina","rome":"italy","london":"uk"},"oldBookDishes":{"spicy":["shuizhu_beef","laziji","twice_cooked_pork","yuxiang_pork","dry_fried_beans","sweet_water_noodles","garlic_pork","fuqi_feipian","mapo_tofu","red_oil_wontons"],"xian":["roujiamo","yangrou_paomo","liangpi","youpo_mian","saozi_mian","hulatang","zenggao","tangbao","la_niurou","fenzhengrou"],"beijing":["peking_duck","zhajiangmian","jingjiang_rousi","shuan_yangrou","congbao_yangrou","mending_roubing","culiu_baicai","lvdagun","wandouhuang","douzhir"],"world":["carbonara","cacio_e_pepe","char_siu","har_gow","miso_soup","tempura","fish_and_chips","scone"]}}
 };

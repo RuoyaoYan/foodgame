@@ -68,6 +68,7 @@
       <button data-home="ingredients">🧺 食材图鉴</button>
       <button data-home="storage">📦 仓库</button>
       <button data-home="furniture">🪑 家具</button>
+      <button data-home="postcards">📮 明信片</button>
       <button data-home="achievements">🏆 成就</button>
     </div>
     <div id="home-dishes" class="home-sub">
@@ -93,6 +94,11 @@
     <div id="home-furniture" class="home-sub hidden">
       <p class="sub">买下的家具会摆进房间，并带来一点小加成。</p>
       <div id="furnitureList" class="cards small"></div>
+    </div>
+    <div id="home-postcards" class="home-sub hidden">
+      <div id="pcTotal" class="dex-total"></div>
+      <p class="sub">完成顾客的特别订单，就会收到他们寄来的明信片。点一张可以看看上面写了什么。</p>
+      <div id="pcList"></div>
     </div>
     <div id="home-achievements" class="home-sub hidden"><div id="achList" class="cards small"></div></div>
   </section>
@@ -155,6 +161,9 @@
   <section id="tab-shop" class="panel">
     <h2>我的小店</h2>
     <p class="sub">把做好的菜摆上货架，顾客会自动来买，关掉页面也会继续卖。卖光了记得补货。</p>
+    <h3>📮 特别订单</h3>
+    <div id="orders" class="cards orders"></div>
+    <h3>🛒 货架</h3>
     <div id="shopBonus" class="sub"></div>
     <div id="shelves" class="cards shelves"></div>
     <div id="shelfExpand" class="expand"></div>
