@@ -463,6 +463,10 @@ main { padding: 22px 28px 120px; max-width: 1240px; margin: 0 auto; }
 .plot .swap { width: 100%; font-size: 13px; color: var(--ink-soft); }
 .plot .swap summary { cursor: pointer; font-family: var(--hand); font-size: 14px; }
 .plot .swap .row { margin-top: 6px; }
+.plot .spots { gap: 6px; flex-wrap: wrap; }
+.plot .spot { min-width: 74px; }
+.plot .spot.ready { background: radial-gradient(ellipse at 35% 30%, #d9ebc6, var(--accent-2) 85%); color: #fff; }
+.plot .stash span { cursor: default; }
 .add-plot::before { background: transparent !important; border-style: dashed !important; }
 .farm-top { margin: -4px 0 6px; }
 

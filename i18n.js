@@ -77,7 +77,7 @@
     byId(D.achievementCategories, d.achievementCategories, ["name"]);
     byId(D.achievements, d.achievements, ["name", "desc"]);
     byId(D.furniture, d.furniture, ["name"]);
-    byId(D.farm.items, d.farm, ["name"]);
+    byId(D.farm.zones, d.farm, ["name"]);
     // “参考：洋果子店……”这类开发备注
     if (d.refs) D.ingredients.forEach(i => { if (i.ref && d.refs[i.ref]) i.ref = d.refs[i.ref]; });
   }

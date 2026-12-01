@@ -8,7 +8,7 @@
   const ING = Object.fromEntries(D.ingredients.map(i => [i.id, i]));
   const CITY = Object.fromEntries(D.cities.map(c => [c.id, c]));
   const DISH = Object.fromEntries(D.dishes.map(d => [d.id, d]));
-  const FARM = Object.fromEntries(D.farm.items.map(f => [f.id, f]));
+  const ZONE = Object.fromEntries(D.farm.zones.map(z => [z.id, z]));
   const FURN = Object.fromEntries(D.furniture.map(f => [f.id, f]));
   const METHOD = Object.fromEntries(D.methods.map(m => [m.id, m]));
   // todo = 开发中：只进图鉴，不能买、种、做
@@ -21,6 +21,9 @@
   const SH = D.shop;
   const BOOK = Object.fromEntries(D.books.map(b => [b.id, b]));
   const bookOf = dishId => D.books.find(b => b.dishes.includes(dishId));
+  // 一本书需要开通哪些国家：书里所有菜用到的原材料（加工品往下拆到原材料）所在的国家
+  const rawCities = id => { const i = ING[id]; return i.kind === "raw" ? (i.city ? [i.city] : []) : (i.inputs || []).flatMap(rawCities); };
+  const BOOK_CITIES = Object.fromEntries(D.books.map(b => [b.id, [...new Set(b.dishes.flatMap(d => DISH[d].ingredients.flatMap(rawCities)))]]));
   // 菜的“出处”：有关卡的国家显示国家，没有关卡的外国菜显示 origin 国名，都没有就显示“世界”
   const placeOf = d => d.city && CITY[d.city] ? CITY[d.city] : { emoji: "🌍", name: T(d.origin || "世界") };
 
@@ -37,8 +40,7 @@
       dishStock: {},          // 成菜库存
       shelfCount: SH.startShelves,
       shelves: [],            // [{dish, count, last}]
-      fieldCount: FM.fieldPlots, penCount: FM.pens,
-      fields: [], pens: [],   // [{item, last, level}]，item 为 null 表示空地
+      farm: {},               // 农场区域 { 区域id: { level, spots: [下次可收获的时间戳] } }，开局免费的区域在 normalize 里补上
       furniture: [],
       settings: { music: true, sfx: true, devView: false },
       mastery: {},            // 料理熟练度点数 { 料理id: 点数 }
@@ -102,9 +104,10 @@
     legacyDishes.forEach(id => { const b = bookOf(id); if (b) owned.add(b.id); });
     [...st.dishes, ...st.recipes].forEach(id => { const b = bookOf(id); if (b) owned.add(b.id); });
     st.books = [...owned].filter(k => BOOK[k]);
-    const okPlot = p => p && typeof p === "object" && "level" in p;
-    st.fields = (st.fields || []).filter(okPlot);
-    st.pens = (st.pens || []).filter(okPlot);
+    // v0.15：农场改为《洋果子店》式的区域随机收获，旧的地块直接作废
+    delete st.fields; delete st.pens; delete st.fieldCount; delete st.penCount;
+    if (!st.farm || typeof st.farm !== "object") st.farm = {};
+    Object.keys(st.farm).forEach(k => { if (!ZONE[k]) delete st.farm[k]; });
     return st;
   }
   function save() {
@@ -114,8 +117,8 @@
   let S = load();
   function normalize() {
     while (S.shelves.length < S.shelfCount) S.shelves.push({ dish: null, count: 0, last: Date.now() });
-    while (S.fields.length < S.fieldCount) S.fields.push({ item: null, last: Date.now(), level: 1 });
-    while (S.pens.length < S.penCount) S.pens.push({ item: null, last: Date.now(), level: 1 });
+    D.farm.zones.forEach(z => { if (!z.unlockCost && !S.farm[z.id]) S.farm[z.id] = { level: 1, spots: [0] }; });
+    Object.values(S.farm).forEach(f => { while (f.spots.length < f.level) f.spots.push(0); });
   }
   normalize();
 
@@ -142,18 +145,22 @@
     if (after > before) setTimeout(() => toast(T("⭐ {0} 熟练度升到 Lv.{1}！售价 +{2}%", DISH[id].name, after, Math.round(MS.priceBonusPerLevel * (after - 1) * 100))), 900);
   }
   const sellIntervalMs = () => SH.sellIntervalSec * 1000 / (1 + bonus("sellSpeed"));
-  // 农场：每块地持续产出，产出攒在地里（有上限），点一下收取
-  const plotIv = p => FARM[p.item].produceSec * 1000 / ((1 + FM.levelSpeedBonus * (p.level - 1)) * (1 + bonus("farmSpeed")));
-  const plotCap = p => FM.baseCap + FM.capPerLevel * (p.level - 1);
-  const plotStored = (p, now = Date.now()) => p.item ? Math.min(plotCap(p), Math.floor((now - p.last) / plotIv(p))) : 0;
-  function collectPlot(p) {
-    const n = plotStored(p);
-    if (n > 0) {
-      addIng(FARM[p.item].produces, n);
-      p.last = n >= plotCap(p) ? Date.now() : p.last + n * plotIv(p);
-    }
-    return n;
+  // 农场（参考《洋果子店》）：每个区域有几个收获点，点一下随机掉落池子里的食材，然后冷却
+  const farmCdMs = () => FM.cooldownSec * 1000 / (1 + bonus("farmSpeed"));
+  const zonePool = (z, lv) => z.pool.slice(0, lv).flat().filter(id => ING[id] && !ING[id].todo && S.cities.includes(ING[id].city));
+  const readySpots = (now = Date.now()) => Object.values(S.farm).reduce((s, f) => s + f.spots.filter(t => t <= now).length, 0);
+  // 收获一个点：返回 { 食材id: 份数 }
+  function harvest(zid, idx) {
+    const f = S.farm[zid], z = ZONE[zid], now = Date.now();
+    if (!f || f.spots[idx] > now) return null;
+    const pool = zonePool(z, f.level); if (!pool.length) return null;
+    const [lo, hi] = FM.drops[f.level - 1], n = lo + Math.floor(Math.random() * (hi - lo + 1));
+    const got = {};
+    for (let k = 0; k < n; k++) { const id = pool[Math.floor(Math.random() * pool.length)]; got[id] = (got[id] || 0) + 1; addIng(id, 1); }
+    f.spots[idx] = now + farmCdMs();
+    return got;
   }
+  const gotText = got => Object.entries(got).map(([id, n]) => `${ING[id].emoji}${ING[id].name}×${n}`).join(" ");
 
   // ---------- 店铺结算（在线、离线同一套逻辑） ----------
   function processShop(now) {
@@ -175,7 +182,7 @@
   (function offline() {
     const away = Date.now() - S.lastSeen;
     const r = processShop(Date.now());
-    const ready = [...S.fields, ...S.pens].reduce((s, p) => s + plotStored(p), 0);
+    const ready = readySpots();
     if (away > 30000 && (r.sold > 0 || ready > 0)) offlineMsg = { away, ...r, ready };
   })();
 
@@ -195,7 +202,7 @@
       });
     });
   })(["room", "codexGrid", "unlockedList", "dexCats", "ingDex", "storageDishes", "storageIngs", "furnitureList", "achList",
-      "fields", "pens", "shopBonus", "shelves", "shelfExpand", "cityList", "foodStreet", "bookstore", "hardware",
+      "farmZones", "shopBonus", "shelves", "shelfExpand", "cityList", "foodStreet", "bookstore", "hardware",
       "bag", "potItems", "methods", "quickCook", "bookViewerList", "saveInfo"]);
   const fmt = n => Math.floor(n).toLocaleString(I18N.locale);
   function fmtTime(sec) {
@@ -307,7 +314,7 @@
         <h2>${T("欢迎回来！")}</h2>
         <p>${T("你离开了 {0}。", fmtTime(m.away / 1000))}<br>
         ${m.sold ? `${T("小店卖出了 <b>{0}</b> 份菜，赚了 <b>🪙 {1}</b>。", m.sold, fmt(m.gold))}<br>` : ""}
-        ${m.ready ? T("农场攒了 <b>{0}</b> 份食材等你收取。", m.ready) : ""}</p>
+        ${m.ready ? T("农场有 <b>{0}</b> 个收获点可以收获了。", m.ready) : ""}</p>
         <button class="primary" data-close>${T("好的")}</button>`), 450);
     }
     switchTab(currentTab);
@@ -448,23 +455,18 @@
   }
   function renderIngDex() {
     const dev = S.settings.devView;
-    const usesOf = id => [...D.dishes.filter(d => dev || S.dishes.includes(d.id)), ...PROC.filter(p => dev || S.processed.includes(p.id))]
-      .filter(r => (r.ingredients || r.inputs).includes(id)).map(r => r.name);
     const card = i => {
       const unlocked = i.kind === "raw" ? S.seenIngs.includes(i.id) : S.processed.includes(i.id);
       const show = unlocked || dev;
-      const uses = usesOf(i.id);
       let body;
       if (i.todo) {
         body = `<div class="todo-badge">${T("🚧 开发中")}</div>
           <div class="meta">${i.kind === "raw" ? T("原本有的（来源、价格待定）") : T("需要自己做的（配方待定）")}</div>
           ${show ? `<div class="story">${i.desc || ""}</div>${i.ref ? `<div class="recipe">${i.ref}</div>` : ""}` : ""}`;
       } else if (i.kind === "raw") {
-        body = `<div class="meta">${CITY[i.city].emoji} ${CITY[i.city].name}${show ? ` ${T("· 集市 🪙{0}", i.price)}` : ""}</div>
-          ${show ? `<div class="meta">${T("用于：")}${uses.length ? uses.join("、") : "？"}</div>` : ""}`;
+        body = `<div class="meta">${CITY[i.city].emoji} ${CITY[i.city].name}${show ? ` ${T("· 集市 🪙{0}", i.price)}` : ""}</div>`;
       } else {
-        body = show ? `<div class="story">${i.desc}</div><div class="recipe">${recipeText({ ...i, ingredients: i.inputs })}</div>
-                 <div class="meta">${T("用于：")}${uses.length ? uses.join("、") : "？"}</div>`
+        body = show ? `<div class="story">${i.desc}</div><div class="recipe">${recipeText({ ...i, ingredients: i.inputs })}</div>`
               : `<div class="hint">${i.hint}</div>`;
       }
       return `<div class="card ${unlocked ? "" : "locked"} ${i.todo ? "todo" : ""}">
@@ -549,92 +551,44 @@
     S = newState(); normalize(); pot = []; save(); renderAll(); renderTitle(); toast(T("存档已重置"));
   }));
 
-  // ---------- 农场（参考《洋果子店》：选一次，持续产出，可升级、扩建） ----------
-  function renderPlots(kind) {
-    const list = S[kind], type = kind === "fields" ? "crop" : "animal";
-    const label = type === "crop" ? T("菜地") : T("畜栏");
+  // ---------- 农场（参考《洋果子店》：区域随机收获，升级加新食材、多收获点、多掉落） ----------
+  function renderFarm() {
     const now = Date.now();
-    const options = D.farm.items.filter(f => f.type === type);
-    let html = list.map((p, idx) => {
-      const lvl = `<span class="lv">Lv.${p.level}</span>`;
-      const upCost = FM.upgradeCosts[p.level - 1];
-      const upBtn = upCost !== undefined
-        ? `<button class="ghost" data-upgrade="${idx}" data-kind="${kind}" ${G() < upCost ? "disabled" : ""}>${T("升级 🪙{0}", fmt(upCost))}</button>`
-        : `<span class="meta">${T("已满级")}</span>`;
-      const pick = options.map(f => {
-        const open = S.cities.includes(f.city);
-        return `<button class="${p.item === f.id ? "picked" : "ghost"}" data-assign="${f.id}" data-kind="${kind}" data-idx="${idx}"
-          ${!open || p.item === f.id ? "disabled" : ""}>${f.emoji} ${f.name}${open ? "" : " 🔒" + CITY[f.city].name}</button>`;
+    $("farmZones").innerHTML = D.farm.zones.map(z => {
+      const f = S.farm[z.id];
+      if (!f) return `<div class="card plot locked">${emoArt(z.emoji, "l", "zone-" + z.id)}
+        <div class="name">${z.name}</div><div class="meta">${T("还没开垦")}</div>
+        <div class="row"><button class="ghost" data-goshop="hardware">${T("去五金店开垦")}</button></div></div>`;
+      const pool = zonePool(z, f.level);
+      const next = z.pool[f.level] ? z.pool[f.level].filter(id => ING[id] && !ING[id].todo) : [];
+      const spots = f.spots.map((t, idx) => {
+        const ok = t <= now && pool.length;
+        return `<button class="spot ${ok ? "ready" : ""}" data-harvest="${z.id}" data-idx="${idx}" ${ok ? "" : "disabled"}>${ok ? `${z.emoji} ${T("收获")}` : (pool.length ? fmtTime((t - now) / 1000) : T("没有可收的"))}</button>`;
       }).join("");
-      if (!p.item) {
-        return `<div class="card plot empty-plot">${lvl}${emoArt(type === "crop" ? "🟫" : "🛖", "l", kind + "e")}
-          <div class="name">${T("空{0}", label)}</div>
-          <div class="meta">${type === "crop" ? T("选一样来种，之后会一直产出") : T("选一样来养，之后会一直产出")}</div>
-          <div class="row col">${pick}</div>
-          <div class="row">${upBtn}</div></div>`;
-      }
-      const f = FARM[p.item], iv = plotIv(p), cap = plotCap(p), n = plotStored(p, now);
-      const full = n >= cap, prog = full ? 1 : ((now - p.last) % iv) / iv;
-      const prod = ING[f.produces];
-      return `<div class="card plot ${n ? "ready" : ""}">${lvl}
-        ${emoArt(f.emoji, "l", f.id)}
-        <div class="name">${f.name} → ${prod.emoji} ${prod.name}</div>
-        <div class="stash">${n ? `${prod.emoji}`.repeat(Math.min(n, 8)) + (n > 8 ? "…" : "") : `<span class='meta'>${T("还没有产出")}</span>`}</div>
-        <div class="meta">${T("已攒 <b>{0}</b> / {1} 份 · 每 {2} 产 1 份", n, cap, fmtTime(iv / 1000))}</div>
-        <div class="bar"><i style="width:${prog * 100}%"></i></div>
-        <div class="meta">${full ? T("满了！快收取，不然不会再长") : T("下一份 {0}", fmtTime((iv - (now - p.last) % iv) / 1000))}</div>
-        <div class="row">
-          <button data-collect="${idx}" data-kind="${kind}" ${n ? "" : "disabled"}>${T("收取")}${n ? " ×" + n : ""}</button>
-          ${upBtn}
-        </div>
-        <details class="swap" data-swap="${kind}${idx}" ${openSwaps.has(kind + idx) ? "open" : ""}><summary>${type === "crop" ? T("换种别的") : T("换养别的")}</summary><div class="row col">${pick}</div></details>
+      return `<div class="card plot ${f.spots.some(t => t <= now) && pool.length ? "ready" : ""}"><span class="lv">Lv.${f.level}</span>
+        ${emoArt(z.emoji, "l", "zone-" + z.id)}
+        <div class="name">${z.name}</div>
+        <div class="meta">${T("每次收获 {0}～{1} 份，随机掉落：", ...FM.drops[f.level - 1])}</div>
+        <div class="stash">${pool.length ? pool.map(id => `<span title="${ING[id].name}">${ING[id].emoji}</span>`).join("") : `<span class="meta">${T("开通对应国家后才会长出东西")}</span>`}</div>
+        ${next.length ? `<div class="meta">${T("升到 Lv.{0} 会多出：{1}", f.level + 1, next.map(id => ING[id].name).join("、"))}</div>` : `<div class="meta">${T("已满级")}</div>`}
+        <div class="row spots">${spots}</div>
       </div>`;
     }).join("");
-    const costs = kind === "fields" ? FM.fieldExpandCosts : FM.penExpandCosts;
-    const extra = list.length - (kind === "fields" ? FM.fieldPlots : FM.pens);
-    html += extra < costs.length
-      ? `<div class="card plot add-plot">${emoArt("➕", "l", kind + "add")}<div class="name">${T("扩建{0}", label)}</div>
-          <div class="meta">${T("去商店街的五金店扩建")}</div>
-          <div class="row"><button class="ghost" data-goshop="hardware">${T("去五金店")}</button></div></div>`
-      : "";
-    $(kind).innerHTML = html;
-  }
-  const openSwaps = new Set();
-  $("tab-farm").addEventListener("toggle", e => {
-    const d = e.target; if (!d.dataset || !d.dataset.swap) return;
-    if (d.open) openSwaps.add(d.dataset.swap); else openSwaps.delete(d.dataset.swap);
-  }, true);
-  function renderFarm() {
-    renderPlots("fields"); renderPlots("pens");
-    const total = [...S.fields, ...S.pens].reduce((s, p) => s + plotStored(p), 0);
-    $("collectAll").disabled = !total;
-    $("collectAll").textContent = total ? T("一键收取 ×{0}", total) : T("一键收取");
+    const n = readySpots(now);
+    $("collectAll").disabled = !n;
+    $("collectAll").textContent = n ? T("一键收获 ×{0}", n) : T("一键收获");
   }
   $("collectAll").addEventListener("click", () => {
-    let n = 0; [...S.fields, ...S.pens].forEach(p => n += collectPlot(p));
-    if (n) { save(); toast(T("收取了 {0} 份食材，已放进仓库", n)); renderAll(); }
+    const all = {};
+    Object.keys(S.farm).forEach(zid => S.farm[zid].spots.forEach((_, idx) => {
+      const got = harvest(zid, idx); if (got) Object.entries(got).forEach(([id, n]) => { all[id] = (all[id] || 0) + n; });
+    }));
+    if (Object.keys(all).length) { save(); toast(T("收获了：{0}", gotText(all))); renderAll(); }
   });
   $("tab-farm").addEventListener("click", e => {
-    const t = e.target.closest("button"); if (!t || t.disabled) return;
-    const kind = t.dataset.kind;
-    if (t.dataset.assign) {
-      const p = S[kind][+t.dataset.idx], f = FARM[t.dataset.assign];
-      if (p.item) collectPlot(p);
-      p.item = f.id; p.last = Date.now(); save();
-      toast(`${f.emoji} ` + (f.type === "crop" ? T("开始种{0}，会一直产出{1}", f.name, ING[f.produces].name) : T("开始养{0}，会一直产出{1}", f.name, ING[f.produces].name))); renderAll();
-    }
-    if (t.dataset.collect !== undefined) {
-      const p = S[kind][+t.dataset.collect], prod = ING[FARM[p.item].produces], n = collectPlot(p);
-      if (n) { save(); toast(`${T("收取")} ${prod.emoji} ${prod.name} ×${n}`); renderAll(); }
-    }
-    if (t.dataset.upgrade !== undefined) {
-      const p = S[kind][+t.dataset.upgrade], cost = FM.upgradeCosts[p.level - 1];
-      if (cost !== undefined && spend(cost)) {
-        if (p.item) collectPlot(p);
-        p.level++; if (p.item) p.last = Date.now(); save();
-        toast(T("升到 Lv.{0}！产得更快、能攒更多", p.level)); renderAll();
-      }
-    }
+    const t = e.target.closest("[data-harvest]"); if (!t || t.disabled) return;
+    const got = harvest(t.dataset.harvest, +t.dataset.idx);
+    if (got) { save(); toast(T("收获了：{0}", gotText(got))); renderAll(); }
   });
 
   // ---------- 厨房 ----------
@@ -956,9 +910,9 @@
     if (go) { streetTab = "food"; switchTab("market"); }
     if (un && spend(CITY[un].unlockCost)) {
       S.cities.push(un); save();
-      const farmNew = D.farm.items.filter(f => f.city === un).map(f => f.emoji + f.name).join("、");
+      const farmNew = D.farm.zones.flatMap(z => z.pool.flat()).filter(id => ING[id] && !ING[id].todo && ING[id].city === un).map(id => ING[id].emoji + ING[id].name).join("、");
       showModal(`<div class="big">✈️</div><h2>${T("{0}航线已开通！", CITY[un].name)}</h2>
-        <p>${CITY[un].desc}<br>${T("去当地集市看看有什么新食材吧。")}${farmNew ? `<br>${T("农场也可以养/种 {0} 啦。", farmNew)}` : ""}</p>
+        <p>${CITY[un].desc}<br>${T("去当地集市看看有什么新食材吧。")}${farmNew ? `<br>${T("农场里也会长出 {0} 啦。", farmNew)}` : ""}</p>
         <button class="primary" data-close>${T("出发")}</button>`);
       streetTab = "food"; switchTab("market");
     }
@@ -995,12 +949,16 @@
   }
   function renderBookstore() {
     // 书店只卖书：小卡片一行放好几本，不显示书里有哪些菜（买了以后去“我的家 → 已解锁料理”看）
-    $("bookstore").innerHTML = D.books.map(b => {
+    // 只上架“需要的国家都开通了”的书；已买的书一直显示；开发者模式全部显示
+    const shown = D.books.filter(b => DEV() || S.books.includes(b.id) || BOOK_CITIES[b.id].every(c => S.cities.includes(c)));
+    $("bookstore").innerHTML = shown.map(b => {
       const own = S.books.includes(b.id);
+      const need = BOOK_CITIES[b.id].filter(c => !S.cities.includes(c));
       return `<div class="card book-mini ${own ? "" : "locked"}">${emoArt(b.emoji, "m", "book-" + b.id)}
         <div class="name">《${b.name}》</div>
         <div class="meta">${b.desc}</div>
         <div class="meta">${T("共 {0} 道菜", b.dishes.length)}</div>
+        ${need.length ? `<div class="meta">${T("🛠 需开通：{0}", need.map(c => CITY[c].name).join("、"))}</div>` : ""}
         <div class="row">${own ? `<span class="meta">${T("✔ 已拥有")}</span>`
           : `<button data-book="${b.id}" ${G() < b.price ? "disabled" : ""}>${T("购买 🪙{0}", fmt(b.price))}</button>`}</div></div>`;
     }).join("");
@@ -1013,15 +971,16 @@
         <div class="row">${own ? `<span class="meta">${T("✔ 已解锁")}</span>`
           : `<button data-method-buy="${m.id}" ${G() < m.unlockCost ? "disabled" : ""}>🪙 ${fmt(m.unlockCost)}</button>`}</div></div>`;
     }).join("");
-    const plotCard = (k, label, emoji) => {
-      const costs = k === "fields" ? FM.fieldExpandCosts : FM.penExpandCosts;
-      const extra = S[k].length - (k === "fields" ? FM.fieldPlots : FM.pens);
-      return `<div class="card">${emoArt(emoji, "l", "hw-" + k)}
-        <div class="name">${T("新{0}", label)}</div><div class="meta">${T("现有 {0} 块", S[k].length)}</div>
-        <div class="row">${extra < costs.length
-          ? `<button data-expand="${k}" ${G() < costs[extra] ? "disabled" : ""}>🪙 ${fmt(costs[extra])}</button>`
-          : `<span class="meta">${T("已到上限")}</span>`}</div></div>`;
-    };
+    const zoneCards = D.farm.zones.map(z => {
+      const f = S.farm[z.id];
+      const cost = !f ? z.unlockCost : FM.upgradeCosts[f.level - 1];
+      return `<div class="card">${emoArt(z.emoji, "l", "hw-" + z.id)}
+        <div class="name">${f ? T("{0} 升到 Lv.{1}", z.name, f.level + 1) : T("开垦{0}", z.name)}</div>
+        <div class="meta">${f ? T("现在 Lv.{0}：新食材、多一个收获点、掉得更多", f.level) : T("新的农场区域")}</div>
+        <div class="row">${cost !== undefined
+          ? `<button data-zone="${z.id}" ${G() < cost ? "disabled" : ""}>🪙 ${fmt(cost)}</button>`
+          : `<span class="meta">${T("已满级")}</span>`}</div></div>`;
+    }).join("");
     const extraShelf = S.shelfCount - SH.startShelves;
     const shelf = `<div class="card">${emoArt("🧺", "l", "hw-shelf")}
       <div class="name">${T("新货架")}</div><div class="meta">${T("现有 {0} 个", S.shelfCount)}</div>
@@ -1029,20 +988,13 @@
         ? `<button data-shelf-buy="1" ${G() < SH.expandCosts[extraShelf] ? "disabled" : ""}>🪙 ${fmt(SH.expandCosts[extraShelf])}</button>`
         : `<span class="meta">${T("已到上限")}</span>`}</div></div>`;
     $("hardware").innerHTML = `<div class="bag-label wide cat-head">${T("🍳 新食材制作方式")}</div>${methods}
-      <div class="bag-label wide cat-head">${T("🌾 新农场")}</div>${plotCard("fields", T("菜地"), "🟫")}${plotCard("pens", T("畜栏"), "🛖")}
+      <div class="bag-label wide cat-head">${T("🌾 新农场")}</div>${zoneCards}
       <div class="bag-label wide cat-head">${T("🏪 新店（货架）")}</div>${shelf}`;
   }
   $("streetTabs").addEventListener("click", e => {
     const b = e.target.closest("[data-street]"); if (!b) return;
     streetTab = b.dataset.street; renderStreet();
   });
-  function expandPlot(k) {
-    const costs = k === "fields" ? FM.fieldExpandCosts : FM.penExpandCosts;
-    const extra = S[k].length - (k === "fields" ? FM.fieldPlots : FM.pens);
-    if (extra >= costs.length || !spend(costs[extra])) return;
-    if (k === "fields") S.fieldCount++; else S.penCount++;
-    normalize(); save(); toast(T("农场多了一块{0}！", k === "fields" ? T("菜地") : T("畜栏"))); renderAll();
-  }
   $("tab-market").addEventListener("click", e => {
     const t = e.target.closest("button"); if (!t || t.disabled) return;
     const id = t.dataset.buy;
@@ -1064,7 +1016,14 @@
       const m = METHOD[t.dataset.methodBuy];
       if (spend(m.unlockCost)) { S.methods.push(m.id); save(); toast(`${T("解锁了新做法：")}${m.emoji} ${m.name}`); renderAll(); }
     }
-    if (t.dataset.expand) expandPlot(t.dataset.expand);
+    if (t.dataset.zone) {
+      const z = ZONE[t.dataset.zone], f = S.farm[z.id], cost = f ? FM.upgradeCosts[f.level - 1] : z.unlockCost;
+      if (cost !== undefined && spend(cost)) {
+        if (f) { f.level++; f.spots.push(0); toast(T("{0}升到 Lv.{1}！", z.name, f.level)); }
+        else { S.farm[z.id] = { level: 1, spots: [0] }; toast(T("开垦了{0}！", z.name)); }
+        normalize(); save(); renderAll();
+      }
+    }
     if (t.dataset.shelfBuy) {
       const cost = SH.expandCosts[S.shelfCount - SH.startShelves];
       if (cost !== undefined && spend(cost)) { S.shelfCount++; normalize(); save(); toast(T("小店多了一个货架！")); renderAll(); }
@@ -1208,7 +1167,7 @@
     $("dbgTime").onclick = () => {
       const ms = 5 * 60 * 1000;
       S.shelves.forEach(sh => sh.last -= ms);
-      [...S.fields, ...S.pens].forEach(p => { p.last -= ms; });
+      Object.values(S.farm).forEach(f => { f.spots = f.spots.map(t => t - ms); });
       processShop(Date.now()); save(); renderAll(); toast(T("时间快进了 5 分钟"));
     };
   }
