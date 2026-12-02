@@ -1,9 +1,9 @@
 // 离线缓存（Service Worker）
-// 策略：同源文件“先用缓存、同时后台更新”(stale-while-revalidate)。
-//   - 第二次打开几乎瞬间加载，断网也能玩（游戏本身是纯前端，存档在浏览器里）；
-//   - 更新了游戏文件后，用户会在下一次打开时拿到新版（同一次加载里的文件互相一致）。
+// 策略：代码和数据（html/js/css）先走网络、断网用缓存；图片“先用缓存、同时后台更新”(stale-while-revalidate)。
+//   - 推送后打开就是新版；断网也能玩（游戏本身是纯前端，存档在浏览器里）；图片走缓存，所以再次打开依然很快；
+//   - 代码和数据总是一起从网络拿，不会出现“图片是新的、数据是旧的”。
 // 想强制所有人立刻换新：改一下下面的 VERSION。
-const VERSION = "v0.20";
+const VERSION = "v0.21";
 const CACHE = "chi-" + VERSION;
 const CORE = ["./", "index.html", "style.css", "i18n.js", "data/game.js", "data/ja.js", "worldmap.js", "game.js"];
 
@@ -18,6 +18,16 @@ self.addEventListener("activate", e => {
 self.addEventListener("fetch", e => {
   const req = e.request, url = new URL(req.url);
   if (req.method !== "GET" || url.origin !== location.origin) return;
+  // 代码和数据（页面、js、css）：先从网上拿最新的（不走浏览器的 HTTP 缓存），断网时才用缓存。
+  // 这样推送后打开就是新版，不会出现“图片是新的、数据是旧的”。
+  const isCode = req.mode === "navigate" || /\.(js|css|html)$/.test(url.pathname) || url.pathname.endsWith("/");
+  if (isCode) {
+    e.respondWith(caches.open(CACHE).then(cache => fetch(req, { cache: "no-cache" })
+      .then(r => { if (r && r.ok) cache.put(req, r.clone()); return r; })
+      .catch(async () => (await cache.match(req, { ignoreSearch: true })) || new Response("", { status: 504 }))));
+    return;
+  }
+  // 图片等：先用缓存、同时后台更新
   e.respondWith(caches.open(CACHE).then(async cache => {
     const hit = await cache.match(req, { ignoreSearch: true });
     const fresh = fetch(req).then(r => { if (r && r.ok) cache.put(req, r.clone()); return r; }).catch(() => null);
