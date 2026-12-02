@@ -689,3 +689,4 @@ html[lang="ja"] .bottom-nav button { font-size: 11px; }
 .pc-mini.locked { cursor: default; opacity: .55; }
 .pc-mini.locked .pc-mini-pic { font-size: 28px; color: #a99; }
 .orders > p { grid-column: 1 / -1; }
+.order-say { margin: 6px 0 8px; padding: 6px 10px; background: #fffaf0; border-left: 3px solid #d9c6a5; font-family: var(--hand); font-size: 14px; line-height: 1.6; color: #4a3826; border-radius: 0 4px 4px 0; }

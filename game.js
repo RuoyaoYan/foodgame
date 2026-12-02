@@ -44,6 +44,7 @@
       orderNext: 0,           // 下一张特别订单出现的时间戳
       postcards: [],          // 收集到的明信片 id
       pcDates: {},            // 收到每张明信片的时间（邮戳用）
+      story: {},              // 每位顾客的剧情订单做到第几张 { 明信片id: 已完成张数 }
       shelfCount: SH.startShelves,
       shelves: [],            // [{dish, count, last}]
       farm: {},               // 农场区域 { 区域id: { spots: [下次可收获的时间戳] } }，开局免费的区域在 normalize 里补上；等级 = 已开通国家数
@@ -95,6 +96,9 @@
     // 已删除的菜：从成菜库存和货架上清掉
     st.postcards = (st.postcards || []).filter(id => PCARD[id]);
     if (!st.pcDates || typeof st.pcDates !== "object") st.pcDates = {};
+    if (!st.story || typeof st.story !== "object") st.story = {};
+    // 旧存档：已经拿到的明信片，视为这位顾客的剧情已走完
+    st.postcards.forEach(id => { if (PCARD[id].orders && !(st.story[id] >= PCARD[id].orders.length)) st.story[id] = PCARD[id].orders.length; });
     st.orders = (st.orders || []).filter(o => o && PCARD[o.card] && Array.isArray(o.items) && o.items.every(it => !it.dish || DISH[it.dish]));
     if (typeof st.orderNext !== "number") st.orderNext = 0;
     st.dishStock = Object.fromEntries(Object.entries(st.dishStock || {}).filter(([k]) => DISH[k]));
@@ -751,17 +755,25 @@
   const pick = a => a[Math.floor(Math.random() * a.length)];
   const rint = (lo, hi) => lo + Math.floor(Math.random() * (hi - lo + 1));
   const itemMatch = (it, d) => it.dish ? d.id === it.dish : (!it.method || d.method === it.method) && (!it.city || d.city === it.city);
+  // 一道菜现在买得到书、做得出来：所在食谱书需要的国家都已开通（可以还没研发）
+  const dishAvail = id => { const b = bookOf(id); return !!b && BOOK_CITIES[b.id].every(c => S.cities.includes(c)); };
+  const storyStep = p => S.story[p.id] || 0;
+  const storyLeft = p => (p.orders || []).length > storyStep(p);
   function spawnOrder() {
-    // 特别顾客只点家乡菜：这道菜属于顾客的国家，并且所在食谱书需要的国家都已开通（可以是还没研发的菜）
-    const avail = d => { const b = bookOf(d.id); return b && BOOK_CITIES[b.id].every(c => S.cities.includes(c)); };
-    const localOf = c => D.dishes.filter(d => d.city === c && avail(d));
-    const cities = S.cities.filter(c => localOf(c).length && D.postcards.some(p => p.city === c));
-    if (!cities.length) return false;
-    const city = pick(cities), local = localOf(city);
-    const cards = D.postcards.filter(p => p.city === city);
+    // 特别顾客只点家乡菜。还有剧情订单没做完的顾客，按顺序来下一张剧情订单；剧情走完的顾客下随机的家乡菜订单。
     const busy = S.orders.map(o => o.card);
-    const free = cards.filter(p => !busy.includes(p.id));   // 顾客随机来，只避免同一位同时下两张单
-    const card = pick(free.length ? free : cards);
+    const localOf = c => D.dishes.filter(d => d.city === c && dishAvail(d.id));
+    const cands = D.postcards.filter(p => S.cities.includes(p.city) && !busy.includes(p.id)).filter(p =>
+      storyLeft(p) ? p.orders[storyStep(p)].items.every(it => dishAvail(it.dish)) : localOf(p.city).length);
+    if (!cands.length) return false;
+    const card = pick(cands), city = card.city;
+    const base = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), card: card.id, city };
+    if (storyLeft(card)) {
+      const k = storyStep(card);
+      S.orders.push({ ...base, step: k, items: card.orders[k].items.map(it => ({ ...it })) });
+      return true;
+    }
+    const local = localOf(city);
     let items;
     if (Math.random() < OD.specificChance) {
       const a = pick(local), b = local.length > 1 && Math.random() < 0.3 ? pick(local.filter(d => d.id !== a.id)) : null;
@@ -770,7 +782,7 @@
       const ms = [...new Set(local.map(d => d.method))];
       items = [Math.random() < 0.5 ? { city, n: rint(2, 4) } : { city, method: pick(ms), n: rint(2, 3) }];
     }
-    S.orders.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), card: card.id, city, items });
+    S.orders.push({ ...base, items });
     return true;
   }
   // 能不能交付：先满足点名的菜，再用库存最多的菜去凑条件。返回 [{dish, n}] 或 null
@@ -834,22 +846,30 @@
     plan.forEach(({ dish, n }) => { S.dishStock[dish] -= n; gold += priceOf(DISH[dish]) * n; });
     gold = Math.round(gold * OD.goldMult);
     S.gold += gold; S.orders = S.orders.filter(x => x !== o);
-    const p = PCARD[o.card], fresh = !S.postcards.includes(p.id);
-    if (fresh) { S.postcards.push(p.id); S.pcDates[p.id] = Date.now(); }
+    const p = PCARD[o.card];
+    // 剧情订单：推进一步；最后一步送明信片。随机订单只给金币。
+    let fresh = false, more = false;
+    if (o.step !== undefined) {
+      S.story[p.id] = Math.max(storyStep(p), o.step + 1);
+      if (S.story[p.id] >= p.orders.length) { fresh = !S.postcards.includes(p.id); if (fresh) { S.postcards.push(p.id); S.pcDates[p.id] = Date.now(); } }
+      else more = true;
+    }
     save(); renderAll();
-    showModal(`<h3>${T("{0} 的回礼", p.from)}</h3><p>${T("得到 🪙{0}", fmt(gold))}</p>${fresh ? postcardHtml(p, true) : `<p class="meta">${T("（这张明信片你已经有了）")}</p>`}
+    showModal(`<h3>${T("{0} 的回礼", p.from)}</h3><p>${T("得到 🪙{0}", fmt(gold))}</p>${fresh ? postcardHtml(p, true) : more ? `<p class="meta">${T("{0} 还会再来找你的。", p.from)}</p>` : ""}
       <div class="row"><button class="primary" data-close>${T("好")}</button></div>`);
   }
   function renderOrders() {
     const box = $("orders"); if (!box) return;
     if (!S.orders.length) { box.innerHTML = `<p class="sub">${T("暂时没有特别订单。玩着玩着，已开通国家的顾客会寄来订单。")}</p>`; return; }
     box.innerHTML = S.orders.map(o => {
-      const p = PCARD[o.card], ok = !!orderPlan(o), has = S.postcards.includes(p.id);
+      const p = PCARD[o.card], ok = !!orderPlan(o), story = o.step !== undefined;
+      const last = story && o.step === p.orders.length - 1, say = story ? p.orders[o.step].say : "";
       return `<div class="card order ${ok ? "ready" : ""}">
         <div class="name">${p.emoji} ${T("{0} 的特别订单", p.from)}</div>
-        <div class="meta">${CITY[o.city].emoji} ${CITY[o.city].name}</div>
+        <div class="meta">${CITY[o.city].emoji} ${CITY[o.city].name}${story && p.orders.length > 1 ? ` · ${T("剧情订单 {0}/{1}", o.step + 1, p.orders.length)}` : ""}</div>
+        ${say ? `<div class="order-say">${T("「{0}」", say)}</div>` : ""}
         ${o.items.map(it => `<div class="order-item">${itemText(it)} <span class="meta">${T("（现有 {0}）", orderHave(it))}</span></div>`).join("")}
-        <div class="meta">${T("回礼：售价 ×{0} 的金币", OD.goldMult)}${has ? "" : T(" + 📮明信片")}</div>
+        <div class="meta">${T("回礼：售价 ×{0} 的金币", OD.goldMult)}${last && !S.postcards.includes(p.id) ? T(" + 📮明信片") : ""}</div>
         <div class="row"><button data-deliver="${o.id}" ${ok ? "" : "disabled"}>${T("交付")}</button><button class="ghost" data-decline="${o.id}">${T("婉拒")}</button></div>
       </div>`;
     }).join("");

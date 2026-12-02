@@ -79,6 +79,7 @@
     byId(D.furniture, d.furniture, ["name"]);
     byId(D.farm.zones, d.farm, ["name"]);
     byId(D.postcards, d.postcards, ["title", "from", "text"]);
+    if (d.orderSays) D.postcards.forEach(p => (p.orders || []).forEach((o, k) => { const t = (d.orderSays[p.id] || [])[k]; if (t) o.say = t; }));
     // “参考：洋果子店……”这类开发备注
     if (d.refs) D.ingredients.forEach(i => { if (i.ref && d.refs[i.ref]) i.ref = d.refs[i.ref]; });
   }
