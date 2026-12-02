@@ -23,9 +23,12 @@
   const SH = D.shop;
   const BOOK = Object.fromEntries(D.books.map(b => [b.id, b]));
   const bookOf = dishId => D.books.find(b => b.dishes.includes(dishId));
-  // 一本书需要开通哪些国家：书里所有菜用到的原材料（加工品往下拆到原材料）所在的国家
+  // 一本书需要开通哪些国家（买书的条件）：
+  //   默认 = 书里所有菜用到的原材料（加工品往下拆到原材料）所在的国家；
+  //   书上写了 requires 就只看 requires（例如寿司那本：开通日本就能买，加州卷要的牛油果等澳大利亚开通后才做得出来）
   const rawCities = id => { const i = ING[id]; return i.kind === "raw" ? (i.city ? [i.city] : []) : (i.inputs || []).flatMap(rawCities); };
-  const BOOK_CITIES = Object.fromEntries(D.books.map(b => [b.id, [...new Set(b.dishes.flatMap(d => DISH[d].ingredients.flatMap(rawCities)))]]));
+  const DISH_CITIES = id => [...new Set(DISH[id].ingredients.flatMap(rawCities))];
+  const BOOK_CITIES = Object.fromEntries(D.books.map(b => [b.id, b.requires || [...new Set(b.dishes.flatMap(DISH_CITIES))]]));
   // 菜的“出处”：有关卡的国家显示国家，没有关卡的外国菜显示 origin 国名，都没有就显示“世界”
   const placeOf = d => d.city && CITY[d.city] ? CITY[d.city] : { emoji: "🌍", name: T(d.origin || "世界") };
 
@@ -758,7 +761,7 @@
   const rint = (lo, hi) => lo + Math.floor(Math.random() * (hi - lo + 1));
   const itemMatch = (it, d) => it.dish ? d.id === it.dish : (!it.method || d.method === it.method) && (!it.city || d.city === it.city);
   // 一道菜现在买得到书、做得出来：所在食谱书需要的国家都已开通（可以还没研发）
-  const dishAvail = id => { const b = bookOf(id); return !!b && BOOK_CITIES[b.id].every(c => S.cities.includes(c)); };
+  const dishAvail = id => { const b = bookOf(id); return !!b && BOOK_CITIES[b.id].every(c => S.cities.includes(c)) && DISH_CITIES(id).every(c => S.cities.includes(c)); };
   const storyStep = p => S.story[p.id] || 0;
   const storyLeft = p => (p.orders || []).length > storyStep(p);
   function spawnOrder() {
