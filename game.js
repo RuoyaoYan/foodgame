@@ -43,6 +43,7 @@
       orders: [],             // 特别订单 [{id, card, city, items:[{dish|method|city, n}]}]
       orderNext: 0,           // 下一张特别订单出现的时间戳
       postcards: [],          // 收集到的明信片 id
+      pcDates: {},            // 收到每张明信片的时间（邮戳用）
       shelfCount: SH.startShelves,
       shelves: [],            // [{dish, count, last}]
       farm: {},               // 农场区域 { 区域id: { spots: [下次可收获的时间戳] } }，开局免费的区域在 normalize 里补上；等级 = 已开通国家数
@@ -93,6 +94,7 @@
     st.dishes = (st.dishes || []).filter(k => DISH[k]);
     // 已删除的菜：从成菜库存和货架上清掉
     st.postcards = (st.postcards || []).filter(id => PCARD[id]);
+    if (!st.pcDates || typeof st.pcDates !== "object") st.pcDates = {};
     st.orders = (st.orders || []).filter(o => o && PCARD[o.card] && Array.isArray(o.items) && o.items.every(it => !it.dish || DISH[it.dish]));
     if (typeof st.orderNext !== "number") st.orderNext = 0;
     st.dishStock = Object.fromEntries(Object.entries(st.dishStock || {}).filter(([k]) => DISH[k]));
@@ -795,16 +797,36 @@
     if (it.method) return T("任意{0}{1}的「{2}」料理 ×{3}", CITY[it.city].emoji, CITY[it.city].name, METHOD[it.method].name, it.n);
     return T("任意{0}{1}料理 ×{2}", CITY[it.city].emoji, CITY[it.city].name, it.n);
   }
+  // 明信片模版：横版 3:2，正面是风景图（images/postcards/<id>.png，没有图时用 emoji + 水彩底），
+  // 点一下翻到背面：左边是顾客写的话和署名，右边是邮票、邮戳和收件栏。
+  const pcDate = id => { const t = S.pcDates && S.pcDates[id]; if (!t) return ""; const d = new Date(t); return `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, "0")}.${String(d.getDate()).padStart(2, "0")}`; };
+  const pcFront = p => artOK["postcards/" + p.id] ? `<img src="${artSrc("postcards", p.id)}" alt="">` : `<span class="pc-emo">${p.emoji}</span>`;
   function postcardHtml(p, fresh) {
-    return `<div class="postcard">
-      <div class="pc-stamp">${CITY[p.city].emoji}</div>
-      <div class="pc-pic">${artOK["postcards/" + p.id] ? `<img src="${artSrc("postcards", p.id)}" alt="">` : `<span>${p.emoji}</span>`}</div>
-      <div class="pc-title">${p.title}</div>
-      <div class="pc-text">${p.text}</div>
-      <div class="pc-from">—— ${p.from} · ${CITY[p.city].name}</div>
+    const c = CITY[p.city];
+    return `<div class="pc-wrap">
+      <div class="postcard" data-flip title="${T("点一下翻面")}">
+        <div class="pc-face pc-front" style="--wash:${washOf(p.id)}">
+          ${pcFront(p)}
+          <div class="pc-caption">${p.title}<small>${c.emoji} ${c.name}</small></div>
+        </div>
+        <div class="pc-face pc-back">
+          <div class="pc-head">POST CARD <span>${T("明信片")}</span></div>
+          <div class="pc-left">
+            <div class="pc-text">${p.text}</div>
+            <div class="pc-from">—— ${p.from}</div>
+          </div>
+          <div class="pc-right">
+            <div class="pc-stamp"><span>${c.emoji}</span><small>${c.name}</small></div>
+            <div class="pc-postmark"><b>${c.name}</b><i>${pcDate(p.id) || "★"}</i></div>
+            <div class="pc-lines"><div>${T("致：小店店主")}</div><div></div><div></div></div>
+          </div>
+        </div>
+      </div>
+      <div class="meta pc-hint">${T("点一下明信片翻面")}</div>
       ${fresh ? `<div class="meta">${T("📮 收到了一张新明信片！可以在“我的家 → 明信片”里再看。")}</div>` : ""}
     </div>`;
   }
+  document.addEventListener("click", e => { const c = e.target.closest("[data-flip]"); if (c) c.classList.toggle("flipped"); });
   function deliverOrder(id) {
     const o = S.orders.find(x => x.id === id); if (!o) return;
     const plan = orderPlan(o); if (!plan) { toast(T("库存不够，先去厨房做菜吧")); return; }
@@ -813,7 +835,7 @@
     gold = Math.round(gold * OD.goldMult);
     S.gold += gold; S.orders = S.orders.filter(x => x !== o);
     const p = PCARD[o.card], fresh = !S.postcards.includes(p.id);
-    if (fresh) S.postcards.push(p.id);
+    if (fresh) { S.postcards.push(p.id); S.pcDates[p.id] = Date.now(); }
     save(); renderAll();
     showModal(`<h3>${T("{0} 的回礼", p.from)}</h3><p>${T("得到 🪙{0}", fmt(gold))}</p>${fresh ? postcardHtml(p, true) : `<p class="meta">${T("（这张明信片你已经有了）")}</p>`}
       <div class="row"><button class="primary" data-close>${T("好")}</button></div>`);
@@ -859,7 +881,7 @@
     $("pcList").innerHTML = D.cities.map(c => {
       const ps = D.postcards.filter(p => p.city === c.id); if (!ps.length) return "";
       return `<h3>${c.emoji} ${c.name}</h3><div class="cards small pcs">${ps.map(p => got(p)
-        ? `<div class="card pc-mini" data-pc="${p.id}"><div class="pc-mini-pic">${artOK["postcards/" + p.id] ? `<img src="${artSrc("postcards", p.id)}" alt="">` : p.emoji}</div><div class="name">${p.title}</div><div class="meta">${p.from}</div></div>`
+        ? `<div class="card pc-mini" data-pc="${p.id}"><div class="pc-mini-pic" style="--wash:${washOf(p.id)}">${pcFront(p)}</div><div class="name">${p.title}</div><div class="meta">${p.from}</div></div>`
         : `<div class="card pc-mini locked"><div class="pc-mini-pic">?</div><div class="meta">${T("还没收到")}</div></div>`).join("")}</div>`;
     }).join("");
   }
