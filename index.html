@@ -245,7 +245,11 @@
 <script>
   // 离线缓存：第二次打开几乎瞬间加载，断网也能玩（只在 https / localhost 下生效）
   if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
-    window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+    // 有新版本（sw.js 的 VERSION 改了）时，新的 Service Worker 接管页面后自动刷新一次，玩家不用手动刷新两次
+    const hadSW = !!navigator.serviceWorker.controller;
+    let reloaded = false;
+    navigator.serviceWorker.addEventListener("controllerchange", () => { if (hadSW && !reloaded) { reloaded = true; location.reload(); } });
+    window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {}));
   }
 </script>
 </body>
