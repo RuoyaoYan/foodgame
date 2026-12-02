@@ -834,11 +834,27 @@
           </div>
         </div>
       </div>
-      <div class="meta pc-hint">${T("点一下明信片翻面")}</div>
+      <div class="row pc-tools"><span class="meta">${T("点一下明信片翻面")}</span><button class="ghost" data-pczoom="${p.id}">🔍 ${T("看大图")}</button></div>
       ${fresh ? `<div class="meta">${T("📮 收到了一张新明信片！可以在“我的家 → 明信片”里再看。")}</div>` : ""}
     </div>`;
   }
-  document.addEventListener("click", e => { const c = e.target.closest("[data-flip]"); if (c) c.classList.toggle("flipped"); });
+  document.addEventListener("click", e => {
+    const z = e.target.closest("[data-pczoom]");
+    if (z) {
+      // 看大图：全屏显示明信片正面，点任意处或按 Esc 关闭
+      const p = PCARD[z.dataset.pczoom], c = CITY[p.city];
+      const box = document.createElement("div");
+      box.className = "pc-lightbox";
+      box.innerHTML = `<div class="pc-big" style="--wash:${washOf(p.id)}">${pcFront(p)}</div>
+        <div class="pc-big-cap">${p.title} · ${c.emoji} ${c.name}<small>${T("点任意处关闭")}</small></div>`;
+      const close = () => { box.remove(); document.removeEventListener("keydown", esc); };
+      const esc = ev => { if (ev.key === "Escape") close(); };
+      box.addEventListener("click", close); document.addEventListener("keydown", esc);
+      document.body.appendChild(box);
+      return;
+    }
+    const c = e.target.closest("[data-flip]"); if (c) c.classList.toggle("flipped");
+  });
   function deliverOrder(id) {
     const o = S.orders.find(x => x.id === id); if (!o) return;
     const plan = orderPlan(o); if (!plan) { toast(T("库存不够，先去厨房做菜吧")); return; }
