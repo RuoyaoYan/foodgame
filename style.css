@@ -710,3 +710,22 @@ html[lang="ja"] .bottom-nav button { font-size: 11px; }
 .pc-big .pc-emo { font-size: 160px; }
 .pc-big-cap { color: #fff; font-size: 16px; text-align: center; }
 .pc-big-cap small { display: block; font-size: 12px; opacity: .7; margin-top: 2px; }
+
+/* ---------- English ---------- */
+/* 英文用衬线体代替楷体（楷体里的英文字母很难看）；把给汉字准备的大字距收小 */
+html[lang="en"] {
+  --hand: "Palatino Linotype", Palatino, "Book Antiqua", Georgia, "Noto Serif", serif;
+}
+html[lang="en"] body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+html[lang="en"] h2, html[lang="en"] h3 { letter-spacing: 0; }
+html[lang="en"] .big-btn { letter-spacing: 1px; padding: 12px 40px; }
+html[lang="en"] .pot-label { letter-spacing: .5px; }
+html[lang="en"] .seal { writing-mode: horizontal-tb; letter-spacing: .5px; font-size: 15px; right: 6%; top: 6px; white-space: nowrap; }
+@media (max-width: 700px) { html[lang="en"] .tagline { font-size: 17px; } html[lang="en"] .seal { font-size: 13px; right: 4%; } }
+html[lang="en"] .tagline { line-height: 1.6; }
+html[lang="en"] .bottom-nav button { font-size: 11px; }
+html[lang="en"] .card .name, html[lang="en"] .map-popup .name { font-size: 18px; line-height: 1.25; }
+html[lang="en"] .book-mini .name { font-size: 15px; }
+/* 三种语言的按钮在窄屏上可以换行，不再被挤成竖排 */
+.lang-btns { flex-wrap: wrap; justify-content: flex-end; }
+.lang-btns button { white-space: nowrap; }

@@ -30,6 +30,8 @@
   const DISH_CITIES = id => [...new Set(DISH[id].ingredients.flatMap(rawCities))];
   const BOOK_CITIES = Object.fromEntries(D.books.map(b => [b.id, b.requires || [...new Set(b.dishes.flatMap(DISH_CITIES))]]));
   // 菜的“出处”：有关卡的国家显示国家，没有关卡的外国菜显示 origin 国名，都没有就显示“世界”
+  // 书名：中文 / 日语用《》，英语直接显示书名
+  const bookName = n => (I18N.lang === "en" ? n : `《${n}》`);
   const placeOf = d => d.city && CITY[d.city] ? CITY[d.city] : { emoji: "🌍", name: T(d.origin || "世界") };
 
   // ---------- 存档 ----------
@@ -456,7 +458,7 @@
       const cards = got.length ? got.map(d => `<div class="card dish-mini" data-dish="${d.id}" title="${d.name}">${dishArt(d, "m")}
         <div class="name">${d.name}</div><div class="meta">Lv.${masteryLv(d.id)}</div></div>`).join("")
         : `<p class="sub wide">${T("这本书里还没有解锁的料理，去厨房研发吧。")}</p>`;
-      return `<div class="bag-label wide cat-head">${b.emoji} 《${b.name}》 <small>${got.length}/${b.dishes.length}</small></div>` + cards;
+      return `<div class="bag-label wide cat-head">${b.emoji} ${bookName(b.name)} <small>${got.length}/${b.dishes.length}</small></div>` + cards;
     }).join("");
     if (!books.length) html = `<p class="sub wide">${T("还没有食谱书，去商店街的书店看看吧。")}</p>`;
     $("unlockedList").innerHTML = html;
@@ -470,7 +472,7 @@
     if (!own && !got) { toast(T("去书店买《{0}》后解锁", bookOf(d.id).name)); return; }
     showModal(`${dishArt(d, "xl")}
       <h2>${d.name}</h2>
-      <p class="sub">${placeOf(d).emoji} ${placeOf(d).name} · 《${bookOf(d.id).name}》 · ${T("售价 🪙{0}", priceOf(d))}</p>
+      <p class="sub">${placeOf(d).emoji} ${placeOf(d).name} · ${bookName(bookOf(d.id).name)} · ${T("售价 🪙{0}", priceOf(d))}</p>
       <div class="recipe">${recipeText(d)}</div>
       ${got ? `<p>${d.story}</p><p class="sub">${masteryText(d.id)} ${T("· 每升一级售价 +{0}%", Math.round(MS.priceBonusPerLevel * 100))}</p>`
             : `<p class="hint">💡 ${d.hint}</p><p class="sub">${T("还没研发：按配方去厨房做一次吧。")}</p>`}
@@ -1179,7 +1181,7 @@
       const own = S.books.includes(b.id);
       const need = BOOK_CITIES[b.id].filter(c => !S.cities.includes(c));
       return `<div class="card book-mini ${own ? "" : "locked"}">${emoArt(b.emoji, "m", "book-" + b.id)}
-        <div class="name">《${b.name}》</div>
+        <div class="name">${bookName(b.name)}</div>
         <div class="meta">${b.desc}</div>
         <div class="meta">${T("共 {0} 道菜", b.dishes.length)}</div>
         ${need.length ? `<div class="meta">${T("🛠 需开通：{0}", need.map(c => CITY[c].name).join("、"))}</div>` : ""}
@@ -1305,7 +1307,7 @@
     let html = books.map(b => {
       const list = b.dishes.map(id => DISH[id]).filter(d => !q || [d.name, METHOD[d.method].name, placeOf(d).name, ...d.ingredients.map(x => ING[x].name)].join(" ").toLowerCase().includes(q));
       if (!list.length) return "";
-      return `<div class="bv-book">${b.emoji} 《${b.name}》</div>` + list.map(d => {
+      return `<div class="bv-book">${b.emoji} ${bookName(b.name)}</div>` + list.map(d => {
         const got = S.dishes.includes(d.id), mOk = DEV() || S.methods.includes(d.method);
         const ings = d.ingredients.map(x => `<span class="${(S.inventory[x] || 0) ? "" : "missing"}">${ING[x].emoji}${ING[x].name}</span>`).join(" + ");
         return `<div class="bv-row">
