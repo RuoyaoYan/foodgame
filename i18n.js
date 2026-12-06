@@ -1,14 +1,16 @@
-// 多语言（简体中文 / 日本語）
+// 多语言（简体中文 / 日本語 / English）
 // 用法：
-//   T("中文原文 {0}", 参数…)  —— 中文原文本身就是 key；当前语言是中文时原样返回，是日语时去 data/ja.js 的 ui 词典里查，查不到就退回中文。
-//   data/ja.js 里的 data 部分是食材 / 料理 / 城市等“游戏数据”的日语名称，加载时直接覆盖到 GAME_DATA 上。
-// 切换语言：存到 localStorage 后刷新页面（存档不受影响），这样所有文字都只需要在加载时决定一次，不会有半中半日的界面。
-// 想再加一种语言：在 LANGS 里加一项，再照 data/ja.js 的格式写一个词典文件，并在 index.html 里引入即可。
+//   T("中文原文 {0}", 参数…)  —— 中文原文本身就是 key；当前语言是中文时原样返回，是其他语言时去对应词典（data/ja.js、data/en.js）的 ui 部分里查，查不到就退回中文。
+//   词典文件里的 data 部分是食材 / 料理 / 城市等“游戏数据”的日语名称，加载时直接覆盖到 GAME_DATA 上。
+// 切换语言：存到 localStorage 后刷新页面（存档不受影响），这样所有文字都只需要在加载时决定一次，不会有中外混杂的界面。
+// 想再加一种语言：在 LANGS 里加一项（file 写词典文件路径，global 写文件里挂到 window 上的变量名），再照 data/ja.js 的格式写一个词典文件即可。
+// 默认语言是简体中文；只有第一次打开、且浏览器是日语时才自动用日语。
 (() => {
   const KEY = "xunwei_lang";
   const LANGS = [
     { id: "zh", name: "简体中文", locale: "zh-CN", htmlLang: "zh-CN" },
-    { id: "ja", name: "日本語", locale: "ja-JP", htmlLang: "ja" },
+    { id: "ja", name: "日本語", locale: "ja-JP", htmlLang: "ja", file: "data/ja.js", global: "GAME_JA" },
+    { id: "en", name: "English", locale: "en-US", htmlLang: "en", file: "data/en.js", global: "GAME_EN" },
   ];
   let lang = "zh";
   try {
@@ -19,10 +21,10 @@
   const info = LANGS.find(l => l.id === lang);
   document.documentElement.lang = info.htmlLang;
 
-  // 日语词典只在需要时才加载（同步插入，保证排在 data/game.js 之前执行）
-  if (lang === "ja") document.write('<script src="data/ja.js"><\/script>');
+  // 外语词典只在需要时才加载（同步插入，保证排在 data/game.js 之前执行）
+  if (info.file) document.write('<script src="' + info.file + '"><\/script>');
 
-  const pack = () => (lang === "ja" ? window.GAME_JA : null);
+  const pack = () => (info.global ? window[info.global] : null);
   const fill = (s, args) => (args.length ? s.replace(/\{(\d+)\}/g, (m, i) => (args[i] === undefined ? "" : args[i])) : s);
   const missing = new Set();
   function T(key, ...args) {
@@ -56,7 +58,7 @@
     if (ui["__title"]) document.title = ui["__title"];
   }
 
-  // 把日语的“游戏数据”覆盖到 GAME_DATA 上（食材 / 料理 / 城市 / 成就……）
+  // 把外语的“游戏数据”覆盖到 GAME_DATA 上（食材 / 料理 / 城市 / 成就……）
   function applyData(D) {
     const p = pack(); if (!p || !p.data) return;
     const d = p.data;
