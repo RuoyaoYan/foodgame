@@ -62,7 +62,7 @@
       methods: D.methods.filter(m => !m.unlockCost).map(m => m.id),   // 已解锁的做法
       books: D.books.filter(b => !b.price).map(b => b.id),              // 已拥有的食谱书
       sold: 0,
-      v: 2,                   // 存档版本：2 = 关卡改为国家、食谱书按主题重编
+      v: 3,                   // 存档版本：2 = 关卡改为国家、食谱书按主题重编；3 = 食谱书一本一个元素
       lastSeen: Date.now(),
     };
   }
@@ -97,6 +97,12 @@
     if (!raw.seenIngs) st.seenIngs = Object.keys(st.inventory);
     st.seenIngs = [...new Set(st.seenIngs.map(k => RENAME[k] || k))].filter(k => ING[k]);
     st.processed = [...new Set((st.processed || []).map(k => RENAME[k] || k))].filter(k => ING[k]);
+    // v0.23：删掉的重复料理换成保留下来的那道
+    const DM = (D.migration || {}).dishMap || {};
+    const remap = arr => [...new Set((arr || []).map(k => DM[k] || k))];
+    st.dishes = remap(st.dishes); st.recipes = remap(st.recipes);
+    if (st.dishStock) for (const [k, v] of Object.entries(st.dishStock)) if (DM[k]) { st.dishStock[DM[k]] = (st.dishStock[DM[k]] || 0) + v; delete st.dishStock[k]; }
+    (st.shelves || []).forEach(sh => { if (sh.dish && DM[sh.dish]) sh.dish = DM[sh.dish]; });
     st.dishes = (st.dishes || []).filter(k => DISH[k]);
     // 已删除的菜：从成菜库存和货架上清掉
     st.postcards = (st.postcards || []).filter(id => PCARD[id]);
@@ -117,9 +123,12 @@
     // 只在 v2 之前的旧存档上折算一次旧书，之后不再重复发书
     const legacy = !(raw.v >= 2);
     const legacyDishes = legacy ? (st.books || []).flatMap(k => (MG.oldBookDishes || {})[k] || []) : [];
-    st.v = 2;
+    // v0.23：食谱书按“一本书一个元素”重排。买过的旧书，换成它原来那些菜现在所在的书（只折算一次）
+    const regrouped = !(raw.v >= 3) ? (st.books || []).flatMap(k => (MG.bookMap || {})[k] || []) : [];
+    st.v = 3;
     // 食谱书：赠送的书 + 旧存档里已经研发过 / 买过菜谱的菜所在的书
     const owned = new Set([...D.books.filter(b => !b.price).map(b => b.id), ...(st.books || [])]);
+    regrouped.forEach(k => owned.add(k));
     legacyDishes.forEach(id => { const b = bookOf(id); if (b) owned.add(b.id); });
     [...st.dishes, ...st.recipes].forEach(id => { const b = bookOf(id); if (b) owned.add(b.id); });
     st.books = [...owned].filter(k => BOOK[k]);
