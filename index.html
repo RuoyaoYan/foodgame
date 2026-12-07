@@ -112,7 +112,7 @@
         <div class="setting-row"><span>🎵 背景音乐</span><button class="toggle" data-setting="music"></button></div>
         <div class="setting-row"><span>🔔 音效</span><button class="toggle" data-setting="sfx"></button></div>
         <p class="sub">（音乐和音效素材还没加入，开关会先记住你的选择。）</p>
-        <div class="setting-row"><span>🛠️ 开发者模式<br><small class="sub">金钱无限、图鉴全部可见、商店街什么都能买、做法全解锁</small></span><button class="toggle" data-setting="devView"></button></div>
+        <div class="setting-row"><span>🛠️ 开发者模式<br><small class="sub">金钱无限、图鉴全部可见、商店街什么都能买、做法全解锁、所有明信片自动解锁</small></span><button class="toggle" data-setting="devView"></button></div>
         <div class="setting-row"><span>🏠 回到开始界面</span><button class="ghost" id="toTitleBtn">前往</button></div>
         <div class="setting-row"><span>🗑️ 重置存档</span><button class="ghost" id="resetBtn">重置</button></div>
         <div class="setting-row about"><span>ℹ️ 关于</span><span class="sub">《吃》网页原型 v0.13 · 水彩手帐风</span></div>
@@ -216,7 +216,7 @@
     <button id="codexClose" class="ghost">← 返回</button>
     <h2>📖 料理图鉴</h2>
     <div id="codexTotal" class="dex-total"></div>
-    <input id="codexSearch" class="search" type="search" placeholder="🔍 搜索料理：名字、食材、国家、食谱书、做法……">
+    <input id="codexSearch" class="search" type="search" placeholder="🔍 搜索料理：名字、编号、食材、国家、食谱书、做法……">
   </div>
   <div class="codex-stage">
     <button id="codexPrev" class="codex-arrow" aria-label="上一页">‹</button>
@@ -233,7 +233,7 @@
   <div class="modal-card book-viewer">
     <button class="x" data-closebv>×</button>
     <h2>📖 我的食谱书</h2>
-    <input id="bookSearch" class="search" type="search" placeholder="🔍 搜索食谱：料理名、食材、做法……">
+    <input id="bookSearch" class="search" type="search" placeholder="🔍 搜索食谱：料理名、编号、食材、做法……">
     <div id="bookViewerList" class="bv-list"></div>
   </div>
 </div>

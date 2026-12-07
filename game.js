@@ -51,6 +51,7 @@
       orders: [],             // 特别订单 [{id, card, city, items:[{dish|method|city, n}]}]
       orderNext: 0,           // 下一张特别订单出现的时间戳
       postcards: [],          // 收集到的明信片 id
+      devPc: {},              // 开发者模式自动送的明信片：id → 原来的剧情进度（关掉开发者模式时收回）
       pcDates: {},            // 收到每张明信片的时间（邮戳用）
       story: {},              // 每位顾客的剧情订单做到第几张 { 明信片id: 已完成张数 }
       shelfCount: SH.startShelves,
@@ -111,6 +112,7 @@
     // 已删除的菜：从成菜库存和货架上清掉
     st.postcards = (st.postcards || []).filter(id => PCARD[id]);
     if (!st.pcDates || typeof st.pcDates !== "object") st.pcDates = {};
+    if (!st.devPc || typeof st.devPc !== "object") st.devPc = {};
     if (!st.story || typeof st.story !== "object") st.story = {};
     // 旧存档：已经拿到的明信片，视为这位顾客的剧情已走完
     st.postcards.forEach(id => { if (PCARD[id].orders && !(st.story[id] >= PCARD[id].orders.length)) st.story[id] = PCARD[id].orders.length; });
@@ -147,6 +149,7 @@
     try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch (e) {}
   }
   let S = load();
+  devPostcards();   // 开发者模式开着时，新增的明信片也自动解锁
   function normalize() {
     while (S.shelves.length < S.shelfCount) S.shelves.push({ dish: null, count: 0, last: Date.now() });
     D.farm.zones.forEach(z => { if (!z.unlockCost && !S.farm[z.id]) S.farm[z.id] = { spots: [] }; });
@@ -259,6 +262,22 @@
   });
   // 开发者模式：金钱无限、所有东西都能买
   const DEV = () => S.settings.devView;
+  // 开发者模式：自动解锁所有明信片；关掉时把“开发者模式送的”那几张收回（原来真正拿到的不动）
+  function devPostcards() {
+    if (S.settings.devView) {
+      D.postcards.forEach(p => {
+        if (S.postcards.includes(p.id)) return;
+        S.devPc[p.id] = S.story[p.id] || 0;
+        S.postcards.push(p.id); S.pcDates[p.id] = Date.now(); S.story[p.id] = (p.orders || []).length;
+      });
+    } else {
+      Object.entries(S.devPc).forEach(([id, prev]) => {
+        S.postcards = S.postcards.filter(x => x !== id); delete S.pcDates[id];
+        if (prev) S.story[id] = prev; else delete S.story[id];
+      });
+      S.devPc = {};
+    }
+  }
   const hasBook = dishId => DEV() || S.books.includes((bookOf(dishId) || {}).id);
   // 买了食谱书 = 知道这本书里所有料理的完整配方
   const G = () => DEV() ? Infinity : S.gold;
@@ -400,6 +419,8 @@
   // 搜索：国家、食谱书名对所有料理有效；料理名 / 食材 / 做法只对已解锁的有效（避免剧透）
   function codexMatch(d, q) {
     if (!q) return true;
+    const num = /^(?:#|no\.?\s*)?(\d{1,5})$/i.exec(q.trim());   // 搜编号：123 / #123 / No.123
+    if (num && d.no === +num[1]) return true;
     const hay = [placeOf(d).name, bookOf(d.id).name, ...(codexGot(d) ? [d.name, METHOD[d.method].name, ...d.ingredients.map(x => ING[x].name)] : [])].join(" ");
     return hay.toLowerCase().includes(q.toLowerCase());
   }
@@ -581,7 +602,7 @@
     });
   }
   document.querySelectorAll("[data-setting]").forEach(b => b.addEventListener("click", () => {
-    S.settings[b.dataset.setting] = !S.settings[b.dataset.setting]; save(); renderAll();
+    S.settings[b.dataset.setting] = !S.settings[b.dataset.setting]; if (b.dataset.setting === "devView") devPostcards(); save(); renderAll();
   }));
   $("toTitleBtn").addEventListener("click", toTitle);
   // 语言切换：存下选择后刷新页面（存档不受影响）
@@ -1321,7 +1342,8 @@
     const q = bookQuery.trim().toLowerCase();
     const books = D.books.filter(b => DEV() || S.books.includes(b.id));
     let html = books.map(b => {
-      const list = b.dishes.map(id => DISH[id]).filter(d => !q || [d.name, METHOD[d.method].name, placeOf(d).name, ...d.ingredients.map(x => ING[x].name)].join(" ").toLowerCase().includes(q));
+      const num = /^(?:#|no\.?\s*)?(\d{1,5})$/i.exec(q);
+      const list = b.dishes.map(id => DISH[id]).filter(d => !q || (num && d.no === +num[1]) || [d.name, METHOD[d.method].name, placeOf(d).name, ...d.ingredients.map(x => ING[x].name)].join(" ").toLowerCase().includes(q));
       if (!list.length) return "";
       return `<div class="bv-book">${b.emoji} ${bookName(b.name)}</div>` + list.map(d => {
         const got = S.dishes.includes(d.id), mOk = DEV() || S.methods.includes(d.method);
