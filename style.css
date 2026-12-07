@@ -729,3 +729,9 @@ html[lang="en"] .book-mini .name { font-size: 15px; }
 /* 三种语言的按钮在窄屏上可以换行，不再被挤成竖排 */
 .lang-btns { flex-wrap: wrap; justify-content: flex-end; }
 .lang-btns button { white-space: nowrap; }
+
+/* 书页：未解锁的料理（只显示问号，不剧透） */
+.dish-mini.locked { opacity: .85; }
+.dish-mini.locked .art-q { width: 58px; height: 58px; margin: 0 auto; display: flex; align-items: center; justify-content: center;
+  border: 2px dashed #cbbfa9; border-radius: 12px; font: 700 30px var(--hand); color: #b9ad99; background: rgba(255,255,255,.35); }
+.cards p.sub.wide { grid-column: 1 / -1; }

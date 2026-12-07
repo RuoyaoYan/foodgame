@@ -23,12 +23,15 @@
   const SH = D.shop;
   const BOOK = Object.fromEntries(D.books.map(b => [b.id, b]));
   const bookOf = dishId => D.books.find(b => b.dishes.includes(dishId));
-  // 一本书需要开通哪些国家（买书的条件）：
-  //   默认 = 书里所有菜用到的原材料（加工品往下拆到原材料）所在的国家；
-  //   书上写了 requires 就只看 requires（例如寿司那本：开通日本就能买，加州卷要的牛油果等澳大利亚开通后才做得出来）
+  // 一本书需要开通哪个国家才有资格上架：看书上的 country（主题国家），不用等书里所有食材的国家都开通
+  //   （书里用到别国食材的菜，等那个国家开通了才做得出来）；没写 country 才退回旧规则：书里所有菜的原材料所在国家
+  const SHELF_MAX = 8;   // 书店任何时候最多摆几本“买得到”的书（书架窗口）
   const rawCities = id => { const i = ING[id]; return i.kind === "raw" ? (i.city ? [i.city] : []) : (i.inputs || []).flatMap(rawCities); };
   const DISH_CITIES = id => [...new Set(DISH[id].ingredients.flatMap(rawCities))];
-  const BOOK_CITIES = Object.fromEntries(D.books.map(b => [b.id, b.requires || [...new Set(b.dishes.flatMap(DISH_CITIES))]]));
+  const BOOK_CITIES = Object.fromEntries(D.books.map(b => [b.id, b.country ? [b.country] : (b.requires || [...new Set(b.dishes.flatMap(DISH_CITIES))])]));
+  // 书架窗口：按 order 排好的总顺序里，取前 SHELF_MAX 本“没买、国家已开通、前置书已买”的书
+  const shelfBooks = () => D.books.filter(b => !S.books.includes(b.id) && BOOK_CITIES[b.id].every(c => S.cities.includes(c)) && (!b.after || S.books.includes(b.after)))
+    .sort((a, b) => (a.order || 0) - (b.order || 0)).slice(0, SHELF_MAX);
   // 菜的“出处”：有关卡的国家显示国家，没有关卡的外国菜显示 origin 国名，都没有就显示“世界”
   // 书名：中文 / 日语用《》，英语直接显示书名
   const bookName = n => (I18N.lang === "en" ? n : `《${n}》`);
@@ -462,15 +465,23 @@
   });
   // 我的家 → 已解锁料理：按已拥有的食谱书分组，只显示已经研发出来的料理
   function renderUnlocked() {
-    const books = D.books.filter(b => DEV() || S.books.includes(b.id));
+    // 已拥有的书：分“已解锁的料理 / 未解锁的料理”两栏（试出来的菜归已解锁，不会再出现在未解锁里）；
+    // 没买书但已经试出来的菜，也按它所在的书归到已解锁
+    const books = D.books.filter(b => DEV() || S.books.includes(b.id) || b.dishes.some(id => S.dishes.includes(id))).sort((a, b) => (a.order || 0) - (b.order || 0));
     let html = books.map(b => {
-      const got = b.dishes.map(id => DISH[id]).filter(d => S.dishes.includes(d.id));
-      const cards = got.length ? got.map(d => `<div class="card dish-mini" data-dish="${d.id}" title="${d.name}">${dishArt(d, "m")}
+      const own = DEV() || S.books.includes(b.id);
+      const all = b.dishes.map(id => DISH[id]);
+      const got = all.filter(d => S.dishes.includes(d.id)), left = all.filter(d => !S.dishes.includes(d.id));
+      const gotCards = got.map(d => `<div class="card dish-mini" data-dish="${d.id}" title="${d.name}">${dishArt(d, "m")}
         <div class="name">${d.name}</div><div class="meta">Lv.${masteryLv(d.id)}</div></div>`).join("")
-        : `<p class="sub wide">${T("这本书里还没有解锁的料理，去厨房研发吧。")}</p>`;
-      return `<div class="bag-label wide cat-head">${b.emoji} ${bookName(b.name)} <small>${got.length}/${b.dishes.length}</small></div>` + cards;
+        || `<p class="sub wide">${T("还没有解锁的料理，随便搭配食材去厨房试试吧。")}</p>`;
+      const leftCards = !own ? "" : left.length ? `<div class="bag-label wide">${T("🔒 未解锁的料理")} <small>${left.length}</small></div>` + left.map(d => `<div class="card dish-mini locked" data-dish="${d.id}">
+        <div class="art-q">?</div><div class="name">？？？</div><div class="meta">${placeOf(d).emoji} ${placeOf(d).name}</div></div>`).join("")
+        : `<p class="sub wide">${T("这本书里的料理都解锁了！")}</p>`;
+      return `<div class="bag-label wide cat-head">${b.emoji} ${bookName(b.name)} <small>${got.length}/${b.dishes.length}</small>${own ? "" : ` <small>${T("（没有这本食谱书）")}</small>`}</div>`
+        + `<div class="bag-label wide">${T("🔓 已解锁的料理")} <small>${got.length}</small></div>` + gotCards + leftCards;
     }).join("");
-    if (!books.length) html = `<p class="sub wide">${T("还没有食谱书，去商店街的书店看看吧。")}</p>`;
+    if (!books.length) html = `<p class="sub wide">${T("还没有解锁的料理。随便搭配食材去厨房试试，或者去书店买一本食谱书。")}</p>`;
     $("unlockedList").innerHTML = html;
   }
   const debounce = (fn, ms = 120) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
@@ -479,7 +490,7 @@
   function openDishCard(e) {
     const el = e.target.closest("[data-dish]"); if (!el) return;
     const d = DISH[el.dataset.dish], got = S.dishes.includes(d.id), own = hasBook(d.id);
-    if (!own && !got) { toast(T("去书店买《{0}》后解锁", bookOf(d.id).name)); return; }
+    if (!own && !got) { toast(T("还没试出来哦，去厨房随便搭配食材试试吧。")); return; }
     showModal(`${dishArt(d, "xl")}
       <h2>${d.name}</h2>
       <p class="sub">${placeOf(d).emoji} ${placeOf(d).name} · ${bookName(bookOf(d.id).name)} · ${T("售价 🪙{0}", priceOf(d))}</p>
@@ -726,12 +737,7 @@
     const set = new Set(pot);
     const back = () => { pot = []; renderKitchen(); };
     const sameIngs = RECIPES.filter(r => key(r.ingredients) === key(pot));
-    const match = sameIngs.find(r => r.method === method && (r.isProc || hasBook(r.id)));
-    const needBook = sameIngs.find(r => r.method === method && !r.isProc && !hasBook(r.id));
-    if (needBook) {
-      msg.textContent = T("这道菜好像记在《{0}》里……去商店街的书店买下这本食谱书再来研发吧。（食材已退回）", bookOf(needBook.id).name);
-      return back();
-    }
+    const match = sameIngs.find(r => r.method === method);   // 自由试菜：不需要买书，试出来就能做
     if (!match) {   // 零惩罚：食材原样退回，只给温馨提示
       let tip = T("这个组合好像不太对劲……食材已经退回背包，换个搭配试试吧。");
       const close = RECIPES.find(r => r.ingredients.every(x => set.has(x)) || [...set].every(x => r.ingredients.includes(x)));
@@ -773,7 +779,8 @@
   const rint = (lo, hi) => lo + Math.floor(Math.random() * (hi - lo + 1));
   const itemMatch = (it, d) => it.dish ? d.id === it.dish : (!it.method || d.method === it.method) && (!it.city || d.city === it.city);
   // 一道菜现在买得到书、做得出来：所在食谱书需要的国家都已开通（可以还没研发）
-  const dishAvail = id => { const b = bookOf(id); return !!b && BOOK_CITIES[b.id].every(c => S.cities.includes(c)) && DISH_CITIES(id).every(c => S.cities.includes(c)); };
+  // 顾客点名的菜：这道菜用到的食材所在国家都已开通，并且玩家已经试出来过，或者手里有这本书（知道配方）
+  const dishAvail = id => !!bookOf(id) && DISH_CITIES(id).every(c => S.cities.includes(c)) && (S.dishes.includes(id) || hasBook(id));
   const storyStep = p => S.story[p.id] || 0;
   const storyLeft = p => (p.orders || []).length > storyStep(p);
   function spawnOrder() {
@@ -1185,19 +1192,18 @@
   }
   function renderBookstore() {
     // 书店只卖书：小卡片一行放好几本，不显示书里有哪些菜（买了以后去“我的家 → 已解锁料理”看）
-    // 只上架“需要的国家都开通了”的书；已买的书一直显示；开发者模式全部显示
-    const shown = D.books.filter(b => DEV() || S.books.includes(b.id) || BOOK_CITIES[b.id].every(c => S.cities.includes(c)));
-    $("bookstore").innerHTML = shown.map(b => {
-      const own = S.books.includes(b.id);
-      const need = BOOK_CITIES[b.id].filter(c => !S.cities.includes(c));
-      return `<div class="card book-mini ${own ? "" : "locked"}">${emoArt(b.emoji, "m", "book-" + b.id)}
+    // 书架窗口：一次最多摆 SHELF_MAX 本“买得到”的书，买下一本才补上新的；已买的书去“我的家 → 已解锁料理”看
+    // （开发者模式：没买的书全部摆出来）
+    const shown = DEV() ? D.books.filter(b => !S.books.includes(b.id)).sort((a, b) => (a.order || 0) - (b.order || 0)) : shelfBooks();
+    const head = `<p class="sub wide">${T("已拥有 {0} / {1} 本食谱书。书店一次最多摆 {2} 本，买下一本才会补上新的。", S.books.length, D.books.length, SHELF_MAX)}</p>`;
+    $("bookstore").innerHTML = head + (shown.length ? shown.map(b => {
+      const c = b.country && CITY[b.country];
+      return `<div class="card book-mini">${emoArt(b.emoji, "m", "book-" + b.id)}
         <div class="name">${bookName(b.name)}</div>
         <div class="meta">${b.desc}</div>
-        <div class="meta">${T("共 {0} 道菜", b.dishes.length)}</div>
-        ${need.length ? `<div class="meta">${T("🛠 需开通：{0}", need.map(c => CITY[c].name).join("、"))}</div>` : ""}
-        <div class="row">${own ? `<span class="meta">${T("✔ 已拥有")}</span>`
-          : `<button data-book="${b.id}" ${G() < b.price ? "disabled" : ""}>${T("购买 🪙{0}", fmt(b.price))}</button>`}</div></div>`;
-    }).join("");
+        <div class="meta">${c ? c.emoji + " " + c.name + " · " : ""}${T("共 {0} 道菜", b.dishes.length)}</div>
+        <div class="row"><button data-book="${b.id}" ${G() < b.price ? "disabled" : ""}>${T("购买 🪙{0}", fmt(b.price))}</button></div></div>`;
+    }).join("") : `<p class="sub wide">${T("书店暂时没有新书了。开通新的国家，或者买下手里这些书，新的书就会陆续上架。")}</p>`);
   }
   function renderHardware() {
     const methods = D.methods.filter(m => m.unlockCost).map(m => {
@@ -1241,7 +1247,7 @@
       if (spend(b.price)) {
         S.books.push(b.id); save();
         showModal(`<div class="big">${b.emoji}</div><h2>${T("买下了《{0}》！", b.name)}</h2>
-          <p>${b.desc}<br>${T("书里的 {0} 道菜已经记进“我的家 → 料理图鉴”，看着提示去厨房研发吧。", b.dishes.length)}</p>
+          <p>${b.desc}<br>${T("书里的 {0} 道菜已经记进“我的家 → 已解锁料理”，看着配方和提示去厨房研发吧。", b.dishes.length)}</p>
           <button class="primary" data-close>${T("翻开看看")}</button>`);
         renderAll();
       }
