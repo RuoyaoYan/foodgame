@@ -82,8 +82,9 @@
   function migrate(st, raw) {
     const RENAME = { minced_pork: "pork", pork_belly: "pork", tenderloin: "pork", tofu_skin: "tofu",
       pecorino: "cheese", cream_cheese: "cheese", milk_cheese: "cheese", herring: "fish_fillet", shiratama_flour: "glutinous_rice", shiratama: "glutinous_rice", sakura_paste: "sakura", natural_yeast: "yeast", brandy: "liquor", raw_noodles: "noodles",
-      spaghetti: "noodles", chili: "spicy_spice", sichuan_pepper: "spicy_spice", scallion: "onion", nori: "seaweed" };
-    const DROP = ["sweet_paste", "doubanjiang", "yellow_paste", "guanciale", "garlic_sprout"];
+      spaghetti: "noodles", chili: "spicy_spice", sichuan_pepper: "spicy_spice", scallion: "onion", nori: "seaweed",
+      duck_blood: "mushroom", pea: "broad_bean", bamboo_shoot: "mushroom", goose: "duck", mung_bean: "soybean", oats: "rye", warabi_flour: "starch", daikon: "carrot", mandarin: "orange", koji: "yeast", kelp: "seaweed" };
+    const DROP = ["sweet_paste", "doubanjiang", "yellow_paste", "guanciale", "garlic_sprout", "celery", "winter_melon"];
     const fixMap = obj => {
       const out = {};
       for (const [k, v] of Object.entries(obj || {})) {
