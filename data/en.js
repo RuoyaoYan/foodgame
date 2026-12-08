@@ -297,7 +297,7 @@ window.GAME_EN.data = {
     pc_germany_1: ["Munich's Open-Air Market","Anna the Flower Seller","Every morning I set out my flowers to the sound of church bells. Today breakfast was your pretzels with coffee, and the whole market could smell them."],
     pc_germany_2: ["A Cabin at the Christmas Market","Klaus the Mulled-Wine Seller","Snow falls on the little wooden roofs and the mulled wine steams. Everyone shared your gingerbread at my stall — even a passing band stopped to listen."],
     pc_germany_3: ["A Cabin in the Black Forest","Grandma Lena the Hiker","A whole day walking in the Black Forest, and the cabin fireplace crackles. A slice of cake and a cup of hot tea — the best reward of the day."],
-    pc_korea_1: ["Autumn at Gyeongbokgung","Kim the Student in Seoul","We took photos in hanbok at the palace and ate your food on our break. All my friends asked which restaurant it came from."],
+    pc_korea_1: ["A Corner on Euljiro","Kim the Student in Seoul","We took photos in hanbok at the palace and ate your food on our break. All my friends asked which restaurant it came from."],
     pc_korea_2: ["The Busan Seaside","Uncle Park at the Fish Market","The sea breeze is salty and your food smells wonderful. Everyone at the fish market says they'll come find you next time."],
     pc_korea_3: ["A Winter Night at a Street Stall","An Office Worker Heading Home","Minus ten degrees, and hot food in a tent stall fogged up my glasses. Thank you."],
     pc_thailand_1: ["Bangkok's Golden Temple","Somchai the Tuk-Tuk Driver","After the temple tour, I recommended your food to my passengers, and they came back just to thank me!"],
