@@ -908,3 +908,12 @@ html[lang="en"] .book-mini .name { font-size: 15px; }
 .sc-tools.below { transform: translate(-50%, 0); }
 .fz-locked { font-size: 13px; color: var(--ink-soft); margin-top: 2px; }
 .fz-more { display: inline-block; margin-right: 6px; filter: grayscale(.6); opacity: .7; cursor: default; }
+
+/* v0.31b：房间水彩图 + 家具 / 摆设图片 */
+.room.scene:not(.shopfront), .room.scene.editing:not(.shopfront) { height: auto; width: 100%; aspect-ratio: 16 / 7; }
+@media (max-width: 760px) { .room.scene:not(.shopfront), .room.scene.editing:not(.shopfront) { aspect-ratio: 4 / 3; } }
+.room-bg { position: absolute; inset: 0; background-size: cover; background-position: center 55%; }
+.sc-item .sticker.has-img { --size: 104px; }
+.shopfront .sc-item .sticker.has-img { --size: 92px; }
+.sc-item .sticker.has-img img { width: 100%; height: 100%; filter: none; }
+@media (max-width: 640px) { .sc-item .sticker.has-img { --size: 76px; } }

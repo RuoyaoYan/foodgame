@@ -401,7 +401,7 @@
   const artSrc = (kind, id) => `images/${kind}/${id}.png?${ASSET_V}`;
   let artDirty = false;
   function preloadArt() {
-    const jobs = [...D.ingredients.map(i => ["ingredients", i.id]), ...D.dishes.map(d => ["dishes", d.id]), ...D.postcards.map(p => ["postcards", p.id])];
+    const jobs = [...Object.keys(DITEM).map(id => ["decor", id]), ...D.ingredients.map(i => ["ingredients", i.id]), ...D.dishes.map(d => ["dishes", d.id]), ...D.postcards.map(p => ["postcards", p.id])];
     const idle = window.requestIdleCallback || (fn => setTimeout(fn, 60));
     (function batch() {          // 每批 20 张，放在空闲时间里，不和首屏抢带宽 / 主线程
       jobs.splice(0, 20).forEach(([kind, id]) => {
@@ -425,6 +425,10 @@
   const dishArt = (d, size) => art("dishes", d.id, d.emoji, size);
   const lockArt = size => art(null, "lock", "🔒", size, "#e4dccd");
   const emoArt = (emoji, size, key) => art(null, key || emoji, emoji, size);
+  // 家具 / 摆设：images/decor/<id>.png（水彩透明图），没有图时退回 emoji
+  const decorArt = (d, size) => art("decor", d.id, d.emoji, size);
+  // 我的家的房间图：默认墙纸 + 木地板时用 images/rooms/home.jpg，换了别的墙面 / 地板就用花纹
+  const ROOM_IMG = `images/rooms/home.jpg?${"v0.31"}`;
 
   // ---------- 导航 ----------
   $("bottomNav").addEventListener("click", e => {
@@ -515,7 +519,7 @@
     const items = sc.items.map((it, i) => {
       const d = DITEM[it.id];
       return `<div class="sc-item${edit && sceneSel === i ? " sel" : ""}" data-sci="${i}" title="${d.name}"
-        style="left:${it.x}%;top:${it.y}%;z-index:${10 + Math.round(it.y)};--sz:${(d.size || 1) * (it.s || 1)};--fx:${it.f ? -1 : 1}">${emoArt(d.emoji, "l", d.id)}</div>`;
+        style="left:${it.x}%;top:${it.y}%;z-index:${10 + Math.round(it.y)};--sz:${(d.size || 1) * (it.s || 1)};--fx:${it.f ? -1 : 1}">${decorArt(d, "l")}</div>`;
     }).join("");
     const sel = edit && sceneSel !== null && sc.items[sceneSel];
     const tools = sel ? `<div class="sc-tools ${sel.y < 40 ? "below" : ""}" style="left:${Math.min(85, Math.max(15, sel.x))}%;top:${sel.y < 40 ? sel.y + 6 : sel.y - 22}%">
@@ -525,9 +529,11 @@
         <button data-scact="store" data-key="${key}" title="${T("收起")}">📦</button></div>` : "";
     const back = shop
       ? `<div class="sc-awning" style="--c:${shop.color}"></div><div class="sc-sign">${shop.emoji} ${shop.name}</div><div class="sc-counter"></div>`
-      : `<div class="room-window">🌤️</div>`;
+      : sc.wall === DEF_WALL && sc.floor === DEF_FLOOR ? "" : `<div class="room-window">🌤️</div>`;
     const empty = !sc.items.length && !edit ? `<div class="room-empty">${shop ? T("店里空空的……点右上角“布置”摆点东西吧") : T("房间空空的……点右上角“布置”，或者去“装扮”里挑几件吧")}</div>` : "";
-    return `<div class="room-wall" style="background:${WALL[sc.wall].bg}"></div><div class="room-floor" style="background:${FLOOR[sc.floor].bg}"></div>
+    const painted = !shop && sc.wall === DEF_WALL && sc.floor === DEF_FLOOR;
+    return `${painted ? `<div class="room-bg" style="background-image:url('${ROOM_IMG}')"></div>`
+      : `<div class="room-wall" style="background:${WALL[sc.wall].bg}"></div><div class="room-floor" style="background:${FLOOR[sc.floor].bg}"></div>`}
       ${back}${items}${tools}${empty}
       <button class="sc-edit ${edit ? "on" : ""}" data-scedit="${key}">${edit ? T("✔ 完成") : T("✏️ 布置")}</button>
       ${edit ? `<div class="sc-hint">${T("拖动摆设换位置；点一下选中，可以翻转、调大小、收起。下面可以换墙面、地板，添摆设。")}</div>` : ""}`;
@@ -554,7 +560,7 @@
         const info = d.furn ? `${EFFECT_TEXT[d.effect]} +${pct(d.value)}` : "";
         const charm = sid ? T("人气 +{0}", itemCharm(d.id, sid)) + (match ? ` · ${T("⭐ 本店最搭")}` : "") : "";
         const buy = d.furn && own ? "" : `<button data-buyitem="${d.id}" data-key="${key}" ${G() < d.price ? "disabled" : ""}>🪙 ${fmt(d.price)}</button>`;
-        return `<div class="card deco ${match ? "match" : ""}">${emoArt(d.emoji, "l", d.id)}
+        return `<div class="card deco ${match ? "match" : ""}">${decorArt(d, "l")}
           <div class="name">${d.name}</div>
           ${info ? `<div class="meta">${info}</div>` : ""}${charm ? `<div class="meta">${charm}</div>` : ""}
           <div class="meta">${own ? T("有 {0} 件 · 空闲 {1} 件", own, free) : T("还没有")}</div>

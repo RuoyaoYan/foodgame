@@ -28,6 +28,7 @@
 
 ### 图片接入
 - 食材图（含加工品）放 `images/ingredients/<食材id>.png`，料理图放 `images/dishes/<料理id>.png`，刷新即自动替换 emoji。
+- 家具 / 摆设图放 `images/decor/<id>.png`（v0.31 起 53 件全部已有水彩透明图，用 Figma AI 按下面的贴纸风生成，去白底、底部对齐、320×320）；“我的家”默认墙纸 + 木地板时的房间图是 `images/rooms/home.jpg`，换别的墙面 / 地板时仍显示花纹。
 - 详细 id 列表见 [`images/README.md`](images/README.md)。
 
 ### 开始界面
