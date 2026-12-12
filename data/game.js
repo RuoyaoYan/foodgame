@@ -2010,6 +2010,109 @@ window.GAME_DATA = {
     {"id":"lamp","name":"暖黄吊灯","emoji":"🏮","price":2000,"effect":"sellPrice","value":0.1,"x":50,"y":10}
   ],
 
+  // 装扮：“我的家”和特色小店共用一套墙面 / 地板 / 摆设。
+  //   walls / floors：买一次就能一直换着用；bg 是 CSS 背景；charm = 放在特色小店里时加的人气。
+  //   items：摆设，可以重复买（每买一次多 1 件），在家里和各家小店之间自由摆放、拖动、翻转、调大小。
+  //     size = 默认大小（1 = 普通），charm = 摆在特色小店里加的人气，tags = 跟哪些主题小店最搭（摆在那家店人气翻倍）。
+  //   家具（上面的 furniture，带加成的那 6 件）也能拿来摆，每件只有 1 件，摆在小店里算 3 点人气。
+  "decor": {
+    "walls": [
+      {"id":"w_apricot","name":"暖杏墙纸","price":0,"charm":0,"bg":"repeating-linear-gradient(90deg, rgba(255,255,255,.25) 0 22px, transparent 22px 44px), #f3dcc0"},
+      {"id":"w_plank","name":"原木板墙","price":400,"charm":2,"bg":"repeating-linear-gradient(90deg, rgba(91,58,40,.18) 0 2px, transparent 2px 34px), linear-gradient(#d9a877, #c99462)"},
+      {"id":"w_mint","name":"薄荷条纹","price":300,"charm":2,"bg":"repeating-linear-gradient(90deg, #d6eadb 0 18px, #eef7ef 18px 36px)"},
+      {"id":"w_sakura","name":"樱花格纹","price":500,"charm":3,"bg":"radial-gradient(circle at 50% 50%, #f4b9c4 0 3px, transparent 4px) 0 0 / 28px 28px, repeating-linear-gradient(45deg, rgba(255,255,255,.5) 0 2px, transparent 2px 14px), #fbe1e4"},
+      {"id":"w_indigo","name":"靛蓝和纸","price":600,"charm":3,"bg":"radial-gradient(circle at 30% 40%, rgba(255,255,255,.18), transparent 40%), repeating-linear-gradient(0deg, rgba(255,255,255,.08) 0 3px, transparent 3px 9px), #5b7aa6"},
+      {"id":"w_lattice","name":"中式窗棂","price":800,"charm":4,"bg":"linear-gradient(90deg, rgba(120,52,30,.55) 3px, transparent 3px) 0 0 / 40px 40px, linear-gradient(rgba(120,52,30,.55) 3px, transparent 3px) 0 0 / 40px 40px, #f1d7b0"},
+      {"id":"w_brick","name":"红砖墙","price":700,"charm":3,"bg":"linear-gradient(rgba(255,240,225,.7) 2px, transparent 2px) 0 0 / 100% 18px, linear-gradient(90deg, rgba(255,240,225,.7) 2px, transparent 2px) 0 0 / 40px 36px, linear-gradient(90deg, rgba(255,240,225,.7) 2px, transparent 2px) 20px 18px / 40px 36px, #c4704f"},
+      {"id":"w_tile","name":"青花瓷砖","price":900,"charm":4,"bg":"radial-gradient(circle, #3f68a8 0 4px, transparent 5px) 0 0 / 30px 30px, linear-gradient(90deg, rgba(63,104,168,.35) 1px, transparent 1px) 15px 15px / 30px 30px, linear-gradient(rgba(63,104,168,.35) 1px, transparent 1px) 15px 15px / 30px 30px, #f4f7fb"},
+      {"id":"w_lemon","name":"柠檬波点","price":500,"charm":3,"bg":"radial-gradient(circle, #f2c94c 0 5px, transparent 6px) 0 0 / 34px 34px, radial-gradient(circle, #f2c94c 0 5px, transparent 6px) 17px 17px / 34px 34px, #fff6d8"},
+      {"id":"w_night","name":"星空墙纸","price":1200,"charm":5,"bg":"radial-gradient(circle, #fff7c2 0 1.5px, transparent 2px) 0 0 / 46px 38px, radial-gradient(circle, #fff 0 1px, transparent 1.5px) 23px 19px / 46px 38px, linear-gradient(#34406b, #5b5e8c)"}
+    ],
+    "floors": [
+      {"id":"f_wood","name":"木地板","price":0,"charm":0,"bg":"repeating-linear-gradient(90deg, rgba(91,58,40,.12) 0 2px, transparent 2px 70px), #d9b48a"},
+      {"id":"f_tatami","name":"榻榻米","price":500,"charm":3,"bg":"linear-gradient(90deg, #5f7a46 3px, transparent 3px) 0 0 / 90px 100%, repeating-linear-gradient(0deg, rgba(91,58,40,.1) 0 1px, transparent 1px 5px), #cdd59a"},
+      {"id":"f_check","name":"黑白格地砖","price":600,"charm":3,"bg":"conic-gradient(#4a3022 25%, #f7efe0 0 50%, #4a3022 0 75%, #f7efe0 0) 0 0 / 32px 32px"},
+      {"id":"f_terracotta","name":"赤陶砖","price":500,"charm":2,"bg":"linear-gradient(90deg, rgba(255,240,225,.6) 2px, transparent 2px) 0 0 / 36px 36px, linear-gradient(rgba(255,240,225,.6) 2px, transparent 2px) 0 0 / 36px 36px, #d0895f"},
+      {"id":"f_stone","name":"青石板","price":700,"charm":3,"bg":"linear-gradient(90deg, rgba(60,70,70,.35) 2px, transparent 2px) 0 0 / 60px 30px, linear-gradient(rgba(60,70,70,.35) 2px, transparent 2px) 0 0 / 60px 30px, #9aa7a2"},
+      {"id":"f_herring","name":"人字拼地板","price":1000,"charm":4,"bg":"repeating-linear-gradient(45deg, #c99062 0 12px, #b77d51 12px 14px, #d6a173 14px 26px, #b77d51 26px 28px)"},
+      {"id":"f_carpet","name":"花毯","price":900,"charm":4,"bg":"radial-gradient(circle, #f3db97 0 4px, transparent 5px) 0 0 / 26px 26px, repeating-linear-gradient(45deg, rgba(255,255,255,.12) 0 6px, transparent 6px 12px), #b8564a"}
+    ],
+    "items": [
+      {"id":"d_sofa","name":"布艺沙发","emoji":"🛋️","price":800,"charm":3,"size":1.35,"tags":["cafe"]},
+      {"id":"d_bed","name":"软软的床","emoji":"🛏️","price":900,"charm":1,"size":1.35,"tags":[]},
+      {"id":"d_chair","name":"小木椅","emoji":"🪑","price":200,"charm":2,"size":0.9,"tags":["cafe","noodle","dimsum"]},
+      {"id":"d_mirror","name":"穿衣镜","emoji":"🪞","price":400,"charm":2,"size":1.1,"tags":[]},
+      {"id":"d_clock","name":"老座钟","emoji":"🕰️","price":500,"charm":3,"size":1,"tags":["cafe","bakery"]},
+      {"id":"d_frame","name":"水彩小画","emoji":"🖼️","price":350,"charm":3,"size":0.9,"tags":["patisserie","cafe"]},
+      {"id":"d_bear","name":"小熊玩偶","emoji":"🧸","price":300,"charm":2,"size":0.85,"tags":["icecream","milktea"]},
+      {"id":"d_doll","name":"套娃","emoji":"🪆","price":450,"charm":3,"size":0.85,"tags":[]},
+      {"id":"d_hina","name":"雏人形","emoji":"🎎","price":900,"charm":4,"size":1,"tags":["wagashi"]},
+      {"id":"d_cactus","name":"仙人掌","emoji":"🌵","price":150,"charm":1,"size":0.85,"tags":[]},
+      {"id":"d_sunflower","name":"向日葵","emoji":"🌻","price":200,"charm":2,"size":0.9,"tags":["bakery","icecream"]},
+      {"id":"d_bouquet","name":"一束鲜花","emoji":"💐","price":250,"charm":3,"size":0.9,"tags":["patisserie"]},
+      {"id":"d_chime","name":"风铃","emoji":"🎐","price":300,"charm":3,"size":0.85,"tags":["wagashi","icecream"]},
+      {"id":"d_radio","name":"收音机","emoji":"📻","price":450,"charm":2,"size":0.9,"tags":["noodle","cafe"]},
+      {"id":"d_piano","name":"小钢琴","emoji":"🎹","price":2500,"charm":6,"size":1.35,"tags":["cafe","patisserie"]},
+      {"id":"d_guitar","name":"木吉他","emoji":"🎸","price":900,"charm":3,"size":1.05,"tags":["pizzeria"]},
+      {"id":"d_tv","name":"小电视","emoji":"📺","price":1200,"charm":2,"size":1.1,"tags":["noodle"]},
+      {"id":"d_yarn","name":"毛线篮","emoji":"🧶","price":200,"charm":1,"size":0.8,"tags":[]},
+      {"id":"d_fish","name":"小鱼缸","emoji":"🐠","price":600,"charm":3,"size":0.95,"tags":["dimsum"]},
+      {"id":"d_candle","name":"香薰蜡烛","emoji":"🕯️","price":150,"charm":2,"size":0.75,"tags":["patisserie"]},
+      {"id":"d_cat","name":"打盹的猫","emoji":"🐈","price":600,"charm":4,"size":1,"tags":["bakery","wagashi"]},
+      {"id":"d_dog","name":"看门小狗","emoji":"🐕","price":600,"charm":4,"size":1,"tags":["pizzeria"]},
+      {"id":"d_xmas","name":"圣诞树","emoji":"🎄","price":800,"charm":4,"size":1.35,"tags":["bakery"]},
+      {"id":"d_carp","name":"鲤鱼旗","emoji":"🎏","price":400,"charm":3,"size":1,"tags":["wagashi"]},
+      {"id":"d_fan","name":"团扇","emoji":"🪭","price":350,"charm":3,"size":0.85,"tags":["dimsum","wagashi"]},
+      {"id":"d_lantern","name":"红灯笼","emoji":"🏮","price":300,"charm":3,"size":1,"tags":["dimsum","noodle"]},
+      {"id":"d_teapot","name":"紫砂茶壶","emoji":"🫖","price":350,"charm":3,"size":0.85,"tags":["dimsum","cafe"]},
+      {"id":"d_lotus","name":"一缸荷花","emoji":"🪷","price":450,"charm":3,"size":0.95,"tags":["dimsum"]},
+      {"id":"d_chopsticks","name":"筷子筒","emoji":"🥢","price":200,"charm":2,"size":0.8,"tags":["noodle","dimsum"]},
+      {"id":"d_bamboo","name":"七夕竹","emoji":"🎋","price":400,"charm":3,"size":1.15,"tags":["wagashi","noodle"]},
+      {"id":"d_sakura","name":"樱花枝","emoji":"🌸","price":350,"charm":3,"size":0.9,"tags":["wagashi","milktea"]},
+      {"id":"d_boba","name":"大杯奶茶模型","emoji":"🧋","price":400,"charm":3,"size":1.1,"tags":["milktea"]},
+      {"id":"d_cakestand","name":"蛋糕展示台","emoji":"🎂","price":600,"charm":4,"size":1,"tags":["patisserie","cafe"]},
+      {"id":"d_cupcake","name":"纸杯蛋糕塔","emoji":"🧁","price":300,"charm":3,"size":0.85,"tags":["patisserie","bakery"]},
+      {"id":"d_baguette","name":"法棍篮","emoji":"🥖","price":350,"charm":3,"size":0.95,"tags":["bakery"]},
+      {"id":"d_wheat","name":"麦穗瓶","emoji":"🌾","price":250,"charm":2,"size":0.9,"tags":["bakery"]},
+      {"id":"d_coffee","name":"咖啡机","emoji":"☕","price":600,"charm":4,"size":0.95,"tags":["cafe"]},
+      {"id":"d_softcream","name":"甜筒招牌","emoji":"🍦","price":400,"charm":3,"size":1.1,"tags":["icecream"]},
+      {"id":"d_snowman","name":"小雪人","emoji":"⛄","price":500,"charm":3,"size":1,"tags":["icecream"]},
+      {"id":"d_parasol","name":"遮阳伞","emoji":"⛱️","price":500,"charm":3,"size":1.3,"tags":["icecream","cafe","milktea"]},
+      {"id":"d_oven","name":"柴火窑","emoji":"🔥","price":900,"charm":4,"size":1.1,"tags":["pizzeria","bakery"]},
+      {"id":"d_tomato","name":"番茄筐","emoji":"🍅","price":250,"charm":2,"size":0.85,"tags":["pizzeria"]},
+      {"id":"d_olive","name":"橄榄盆栽","emoji":"🫒","price":300,"charm":2,"size":0.9,"tags":["pizzeria"]},
+      {"id":"d_bowl","name":"大碗招牌","emoji":"🍜","price":300,"charm":3,"size":1.1,"tags":["noodle"]},
+      {"id":"d_dumpling","name":"蒸笼招牌","emoji":"🥟","price":300,"charm":3,"size":1.05,"tags":["dimsum"]},
+      {"id":"d_dango","name":"团子招牌","emoji":"🍡","price":300,"charm":3,"size":1.05,"tags":["wagashi"]},
+      {"id":"d_menu","name":"小黑板菜单","emoji":"📋","price":250,"charm":2,"size":0.9,"tags":["cafe","noodle","bakery","pizzeria","milktea"]}
+    ]
+  },
+
+  // 特色小店：在“店铺”里开设，按主题开店。主题店的货架只能摆这个主题的料理（来自 books 里列出的食谱书），
+  //   卖价 +priceBonus；店里的墙面 / 地板 / 摆设加“人气”，人气每 1 点顾客速度 +1%（最多 +charmCap）。
+  //   country：要先开通哪个国家才能开这家店；shelves：开店时几个货架；shelfCosts：之后每加一个货架的价格。
+  "specialty": {"priceBonus":0.2,"charmSpeedPer":0.01,"charmCap":0.8,"stars":[0,10,25,45,70],"tagMult":2,"furnCharm":3,"shops":[
+    {"id":"noodle","name":"面馆","emoji":"🍜","color":"#d8693f","country":"china","price":2000,"shelves":2,"shelfCosts":[1200,3000],"wall":"w_plank","floor":"f_stone","desc":"热气腾腾的一碗面，门口挂着蓝布门帘。","books":["noodles","ramenshop","viet_noodle_book"]},
+    {"id":"dimsum","name":"早茶楼","emoji":"🥟","color":"#b8432c","country":"china","price":3000,"shelves":2,"shelfCosts":[1500,3500],"wall":"w_lattice","floor":"f_terracotta","desc":"一盅两件，蒸笼一层叠一层，茶楼里永远热闹。","books":["dimsum","dim_steamer","dim_fried","dim_savory","hk_cafe"]},
+    {"id":"milktea","name":"奶茶店","emoji":"🧋","color":"#c79a6b","country":"china","price":2500,"shelves":2,"shelfCosts":[1200,3000],"wall":"w_mint","floor":"f_check","desc":"手摇的珍珠奶茶，排队的人一直排到街角。","books":["bubbletea","mt_up","mt_mid","mt_down"]},
+    {"id":"wagashi","name":"和菓子铺","emoji":"🍡","color":"#7d9b6a","country":"japan","price":6000,"shelves":2,"shelfCosts":[3000,6000],"wall":"w_indigo","floor":"f_tatami","desc":"随四季换装的小点心，配一碗抹茶。","books":["wagashi","wagashi2","wagashi_seasons","autumn_wagashi","jp_country_wagashi","daifuku","manju","matchabook","taiyaki"]},
+    {"id":"bakery","name":"面包房","emoji":"🥐","color":"#c98a3a","country":"japan","price":6000,"shelves":2,"shelfCosts":[3000,6000],"wall":"w_brick","floor":"f_herring","desc":"清晨第一炉面包出炉的香味，整条街都闻得到。","books":["softrolls","hotbread","hotbread2","shapedbread","toastbook","sandwiches","croissants","danish_window","frbakery","worldbread","bagels"]},
+    {"id":"icecream","name":"冰品店","emoji":"🍨","color":"#7fb6cf","country":"japan","price":5000,"shelves":2,"shelfCosts":[2500,5000],"wall":"w_lemon","floor":"f_check","desc":"刨冰、雪糕、冰沙和芭菲，夏天的救星。","books":["icecream","popsicles","kakigori","mianmian","shakes","parfait","luxparfait","smoothies"]},
+    {"id":"patisserie","name":"法式甜点屋","emoji":"🍰","color":"#d98ca0","country":"france","price":12000,"shelves":2,"shelfCosts":[5000,10000],"wall":"w_sakura","floor":"f_herring","desc":"橱窗里一排排闪闪发亮的小蛋糕和马卡龙。","books":["frcakes","frpatisserie","frclassic","macarons","puff","tarts","crepes"]},
+    {"id":"cafe","name":"咖啡馆","emoji":"☕","color":"#8a6a52","country":"usa","price":12000,"shelves":2,"shelfCosts":[5000,10000],"wall":"w_plank","floor":"f_carpet","desc":"一杯咖啡、一块蛋糕卷，坐一下午。","books":["cafe","kissaten","rolls","muffins","pancakes","waffles","teatime"]},
+    {"id":"pizzeria","name":"披萨店","emoji":"🍕","color":"#6e9a56","country":"italy","price":15000,"shelves":2,"shelfCosts":[6000,12000],"wall":"w_tile","floor":"f_terracotta","desc":"柴火窑烤出来的披萨，配一盘意面。","books":["pizza_sweet","pizza_fruit","pizza_savory","pizza_savory2","pasta","it_roma_pasta"]}
+  ]},
+
+  // 食材研究：在“农场 → 食材研究”里，消耗金币 + 这种食材，花一段现实时间把它研究到下一级（Lv.1 → Lv.5）。
+  //   每一级（数组第 k 项 = 从 Lv.k+1 升到 Lv.k+2）：timeSec 用时（秒）、goldCost 金币、ingCost 消耗这种食材几份。
+  //   qualityPerLv：品质，每升一级，用到这种食材的料理售价 +3%（一道菜所有食材加起来最多 +qualityCap）。
+  //   farmExtra：按等级（下标 = Lv-1），农场收获时掉落这种食材，有多少几率多掉 1 份。
+  //   procYieldPlus：按等级，加工品每次多产出几份。
+  //   unlockProcLv：原材料研究到这一级时，用到它的加工品会被研究出来（直接记入图鉴，并送一份）。
+  //   startBenches：开局几张研究台；benchCosts：在五金店再买研究台的价格。
+  "research": {"maxLv":5,"timeSec":[60,300,900,2400],"goldCost":[80,250,700,2000],"ingCost":[3,8,15,30],"qualityPerLv":0.03,"qualityCap":0.3,
+    "farmExtra":[0,0,0.2,0.35,0.5],"procYieldPlus":[0,0,1,1,2],"unlockProcLv":2,"startBenches":1,"benchCosts":[1500,5000]},
+
   // 特别订单：玩的过程中随机来已开通国家的顾客（明信片上的寄件人），点名要某道菜，或要“某种做法 / 某国的菜”若干份。
   // 从成菜库存里交付，给售价 goldMult 倍的金币。时间单位秒。
   // 每位顾客有自己的剧情订单 orders（1～3 张，按顺序来，台词 say + 点名的家乡菜），最后一张完成后送这位顾客的明信片；

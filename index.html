@@ -67,7 +67,7 @@
       <button data-home="unlocked">🍽️ 已解锁料理</button>
       <button data-home="ingredients">🧺 食材图鉴</button>
       <button data-home="storage">📦 仓库</button>
-      <button data-home="furniture">🪑 家具</button>
+      <button data-home="furniture">🛋️ 装扮</button>
       <button data-home="postcards">📮 明信片</button>
       <button data-home="achievements">🏆 成就</button>
     </div>
@@ -92,8 +92,8 @@
       <h3>食材</h3><div id="storageIngs" class="cards small"></div>
     </div>
     <div id="home-furniture" class="home-sub hidden">
-      <p class="sub">买下的家具会摆进房间，并带来一点小加成。</p>
-      <div id="furnitureList" class="cards small"></div>
+      <p class="sub">点房间右上角的“布置”，就可以拖动、翻转、放大缩小每件东西。家具带一点小加成；摆设、墙面、地板可以自由搭配，也能搬到特色小店里去。</p>
+      <div id="furnitureList" class="cards small decor-list"></div>
     </div>
     <div id="home-postcards" class="home-sub hidden">
       <div id="pcTotal" class="dex-total"></div>
@@ -124,9 +124,20 @@
   <!-- 农场 -->
   <section id="tab-farm" class="panel">
     <h2>农场</h2>
-    <p class="sub">点一下收获点，会随机掉落 5～6 份这个区域里的食材，然后要等一会儿才能再收。农场等级 = 开通的国家数：每开通一个国家升一级，那个国家的食材也会长出来；每 3 级多一个收获点（最多 5 个）。果园和“其他”去五金店开垦。</p>
-    <div class="farm-top"><button class="primary" id="collectAll">一键收获</button></div>
-    <div id="farmZones" class="cards plots"></div>
+    <div id="farmTabs" class="pills"></div>
+    <div id="farm-main">
+      <div id="farmHero" class="farm-hero"></div>
+      <p class="sub">点一下长好的作物就能收获，会随机掉落几份这个区域里的食材，外面一圈是再次长好的进度。农场等级 = 开通的国家数；🚩 处每个区域多一个收获点。🔒 后面是开通对应国家后才会长出来的食材。</p>
+      <div id="farmZones" class="fzones"></div>
+    </div>
+    <div id="farm-lab" class="hidden">
+      <p class="sub">花一点金币和这种食材，在研究台上把它研究到更高的等级（最高 Lv.5）：品质越高，用到它的料理越值钱；原材料研究到 Lv.2 会研究出用到它的新加工品；再往上，农场收获时会多掉、加工品每次多做出几份。关掉页面也照样计时。</p>
+      <h3>🧪 研究台</h3>
+      <div id="labBenches" class="cards small benches"></div>
+      <h3>📚 选一种食材</h3>
+      <div id="labCats" class="pills"></div>
+      <div id="labList" class="cards small"></div>
+    </div>
   </section>
 
   <!-- 厨房 -->
@@ -160,13 +171,28 @@
   <!-- 店铺 -->
   <section id="tab-shop" class="panel">
     <h2>我的小店</h2>
-    <p class="sub">把做好的菜摆上货架，顾客会自动来买，关掉页面也会继续卖。卖光了记得补货。</p>
-    <h3>📮 特别订单</h3>
-    <div id="orders" class="cards orders"></div>
-    <h3>🛒 货架</h3>
-    <div id="shopBonus" class="sub"></div>
-    <div id="shelves" class="cards shelves"></div>
-    <div id="shelfExpand" class="expand"></div>
+    <div id="shopTabs" class="pills"></div>
+    <div id="shop-main">
+      <p class="sub">把做好的菜摆上货架，顾客会自动来买，关掉页面也会继续卖。卖光了记得补货。</p>
+      <h3>📮 特别订单</h3>
+      <div id="orders" class="cards orders"></div>
+      <h3>🛒 货架</h3>
+      <div id="shopBonus" class="sub"></div>
+      <div id="shelves" class="cards shelves"></div>
+      <div id="shelfExpand" class="expand"></div>
+    </div>
+    <div id="shop-special" class="hidden">
+      <div id="spHead" class="sp-head"></div>
+      <div id="spScene" class="room scene shopfront"></div>
+      <div id="spDecorWrap" class="hidden"><h3>🎨 装修</h3><div id="spDecor" class="cards small decor-list"></div></div>
+      <h3>🛒 货架 <span class="sub">只能摆这家店主题的料理</span></h3>
+      <div id="spShelves" class="cards shelves"></div>
+      <div id="spExpand" class="expand"></div>
+    </div>
+    <div id="shop-new" class="hidden">
+      <p class="sub">开一家主题小店：早茶楼、奶茶店、和菓子铺……每家店有自己的货架，只卖这个主题的料理，卖价更高。店面可以自己布置，摆设越多越搭，人气越高，顾客来得越快。</p>
+      <div id="spNew" class="cards"></div>
+    </div>
   </section>
 
   <!-- 地图 -->
@@ -189,7 +215,7 @@
   <!-- 商店街 -->
   <section id="tab-market" class="panel">
     <h2>商店街</h2>
-    <p class="sub">食品街买食材（不限量），书店买食谱书，五金店买新农场、新的食材制作方式和新店。</p>
+    <p class="sub">食品街买食材（不限量），书店买食谱书，五金店买新农场、新的食材制作方式、研究台和新店。</p>
     <div id="streetTabs" class="pills">
       <button data-street="food" class="active">🥕 食品街</button>
       <button data-street="books">📚 书店</button>

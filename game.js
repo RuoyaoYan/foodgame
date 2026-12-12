@@ -36,6 +36,16 @@
   // 书名：中文 / 日语用《》，英语直接显示书名
   const bookName = n => (I18N.lang === "en" ? n : `《${n}》`);
   const placeOf = d => d.city && CITY[d.city] ? CITY[d.city] : { emoji: "🌍", name: T(d.origin || "世界") };
+  // 装扮（我的家 + 特色小店共用）、特色小店、食材研究
+  const DC = D.decor, SP = D.specialty, RS = D.research;
+  const WALL = Object.fromEntries(DC.walls.map(w => [w.id, w]));
+  const FLOOR = Object.fromEntries(DC.floors.map(w => [w.id, w]));
+  // 能摆的东西 = 带加成的家具（每件 1 件）+ 摆设（可以买很多件）
+  const DITEM = Object.fromEntries([...D.furniture.map(f => [f.id, { ...f, furn: true, size: 1, charm: SP.furnCharm, tags: [] }]), ...DC.items.map(i => [i.id, i])]);
+  const SPSHOP = Object.fromEntries(SP.shops.map(s => [s.id, s]));
+  // 每家主题店能卖的料理 = 它那几本食谱书里的料理
+  const SP_DISHES = Object.fromEntries(SP.shops.map(s => [s.id, new Set(s.books.filter(b => BOOK[b]).flatMap(b => BOOK[b].dishes))]));
+  const DEF_WALL = DC.walls[0].id, DEF_FLOOR = DC.floors[0].id;
 
   // ---------- 存档 ----------
   function newState() {
@@ -58,6 +68,11 @@
       shelves: [],            // [{dish, count, last}]
       farm: {},               // 农场区域 { 区域id: { spots: [下次可收获的时间戳] } }，开局免费的区域在 normalize 里补上；等级 = 已开通国家数
       furniture: [],
+      home: { wall: DEF_WALL, floor: DEF_FLOOR, items: [] },   // 我的家：墙面、地板、摆放的东西 [{id, x, y, f 翻转, s 大小}]
+      looks: [DEF_WALL, DEF_FLOOR],   // 买到的墙面 / 地板
+      decor: {},              // 买到的摆设 { 摆设id: 件数 }
+      sp: {},                 // 开张的特色小店 { 主题id: { shelfCount, shelves, wall, floor, items } }
+      lab: { benches: RS.startBenches, jobs: [], lv: {} },   // 食材研究：研究台数、进行中的研究 [{id, to, end}]、每种食材的研究等级
       settings: { music: true, sfx: true, devView: false },
       mastery: {},            // 料理熟练度点数 { 料理id: 点数 }
       stats: { bought: 0, cooked: 0 },
@@ -142,6 +157,29 @@
     delete st.fields; delete st.pens; delete st.fieldCount; delete st.penCount;
     if (!st.farm || typeof st.farm !== "object") st.farm = {};
     Object.keys(st.farm).forEach(k => { if (!ZONE[k]) delete st.farm[k]; });
+    // v0.31：装扮 / 特色小店 / 食材研究。旧存档里买过的家具按原来的位置摆进房间
+    if (!raw.home || typeof raw.home !== "object") st.home = { wall: DEF_WALL, floor: DEF_FLOOR,
+      items: (st.furniture || []).filter(id => FURN[id]).map(id => ({ id, x: FURN[id].x, y: Math.max(18, FURN[id].y + 8), f: 0, s: 1 })) };
+    const fixScene = sc => {
+      if (!WALL[sc.wall]) sc.wall = DEF_WALL;
+      if (!FLOOR[sc.floor]) sc.floor = DEF_FLOOR;
+      sc.items = (Array.isArray(sc.items) ? sc.items : []).filter(it => it && DITEM[it.id]);
+    };
+    fixScene(st.home);
+    st.looks = [...new Set([DEF_WALL, DEF_FLOOR, ...(st.looks || [])])].filter(k => WALL[k] || FLOOR[k]);
+    if (!st.decor || typeof st.decor !== "object") st.decor = {};
+    Object.keys(st.decor).forEach(k => { if (!DITEM[k] || DITEM[k].furn) delete st.decor[k]; });
+    if (!st.sp || typeof st.sp !== "object") st.sp = {};
+    Object.keys(st.sp).forEach(k => {
+      const s = st.sp[k];
+      if (!SPSHOP[k] || !s) { delete st.sp[k]; return; }
+      fixScene(s);
+      s.shelves = (s.shelves || []).map(sh => (sh.dish && !DISH[sh.dish] ? { dish: null, count: 0, last: Date.now() } : sh));
+      if (typeof s.shelfCount !== "number") s.shelfCount = SPSHOP[k].shelves;
+    });
+    st.lab = Object.assign({ benches: RS.startBenches, jobs: [], lv: {} }, st.lab);
+    st.lab.jobs = (st.lab.jobs || []).filter(j => j && ING[j.id]);
+    Object.keys(st.lab.lv).forEach(k => { if (!ING[k]) delete st.lab.lv[k]; });
     return st;
   }
   function save() {
@@ -152,6 +190,7 @@
   devPostcards();   // 开发者模式开着时，新增的明信片也自动解锁
   function normalize() {
     while (S.shelves.length < S.shelfCount) S.shelves.push({ dish: null, count: 0, last: Date.now() });
+    Object.values(S.sp).forEach(s => { while (s.shelves.length < s.shelfCount) s.shelves.push({ dish: null, count: 0, last: Date.now() }); });
     D.farm.zones.forEach(z => { if (!z.unlockCost && !S.farm[z.id]) S.farm[z.id] = { spots: [] }; });
     const n = farmSpots();
     Object.values(S.farm).forEach(f => { delete f.level; while (f.spots.length < n) f.spots.push(0); f.spots.length = n; });
@@ -172,7 +211,11 @@
   const MS = D.mastery;
   const masteryLv = id => { const xp = S.mastery[id] || 0; let lv = 1; MS.levels.forEach((need, i) => { if (xp >= need) lv = i + 1; }); return lv; };
   const nextNeed = id => MS.levels[masteryLv(id)];   // undefined = 满级
-  const priceOf = d => Math.round(d.sellPrice * (1 + bonus("sellPrice")) * (1 + MS.priceBonusPerLevel * (masteryLv(d.id) - 1)));
+  // 食材研究：等级 1～5。品质加料理售价，产量加农场掉落 / 加工品产出
+  const rLv = id => S.lab.lv[id] || 1;
+  const qualityOf = d => Math.min(RS.qualityCap, [...new Set(d.ingredients)].reduce((s, x) => s + RS.qualityPerLv * (rLv(x) - 1), 0));
+  const effYield = r => r.yield + (RS.procYieldPlus[rLv(r.id) - 1] || 0);
+  const priceOf = d => Math.round(d.sellPrice * (1 + bonus("sellPrice")) * (1 + MS.priceBonusPerLevel * (masteryLv(d.id) - 1)) * (1 + qualityOf(d)));
   const masteryText = id => { const lv = masteryLv(id), nx = nextNeed(id); return nx !== undefined ? T("熟练度 Lv.{0}（{1}/{2}）", lv, S.mastery[id] || 0, nx) : T("熟练度 Lv.{0}（满级）", lv); };
   function gainMastery(id, n) {
     const before = masteryLv(id);
@@ -194,23 +237,73 @@
     const pool = zonePool(z); if (!pool.length) return null;
     const [lo, hi] = FM.drops, n = lo + Math.floor(Math.random() * (hi - lo + 1));
     const got = {};
-    for (let k = 0; k < n; k++) { const id = pool[Math.floor(Math.random() * pool.length)]; got[id] = (got[id] || 0) + 1; addIng(id, 1); }
+    for (let k = 0; k < n; k++) {
+      const id = pool[Math.floor(Math.random() * pool.length)];
+      const c = 1 + (Math.random() < (RS.farmExtra[rLv(id) - 1] || 0) ? 1 : 0);   // 研究过的食材有几率多掉 1 份
+      got[id] = (got[id] || 0) + c; addIng(id, c);
+    }
     f.spots[idx] = now + farmCdMs();
     return got;
   }
   const gotText = got => Object.entries(got).map(([id, n]) => `${ING[id].emoji}${ING[id].name}×${n}`).join(" ");
 
   // ---------- 店铺结算（在线、离线同一套逻辑） ----------
+  // ---------- 装扮：已有几件、摆出去几件 ----------
+  const allScenes = () => [S.home, ...Object.values(S.sp)];
+  const ownedN = id => DITEM[id].furn ? (S.furniture.includes(id) ? 1 : 0) : (S.decor[id] || 0);
+  const placedN = id => allScenes().reduce((s, sc) => s + sc.items.filter(it => it.id === id).length, 0);
+  const freeN = id => ownedN(id) - placedN(id);
+  // ---------- 特色小店：人气 = 墙面 + 地板 + 摆设（和主题最搭的摆设人气翻倍） ----------
+  const itemCharm = (id, shopId) => { const d = DITEM[id]; return (d.charm || 0) * ((d.tags || []).includes(shopId) ? SP.tagMult : 1); };
+  function charmOf(shopId) {
+    const s = S.sp[shopId]; if (!s) return 0;
+    return (WALL[s.wall].charm || 0) + (FLOOR[s.floor].charm || 0) + s.items.reduce((n, it) => n + itemCharm(it.id, shopId), 0);
+  }
+  const spSpeed = id => Math.min(SP.charmCap, charmOf(id) * SP.charmSpeedPer);
+  const spStars = id => SP.stars.filter(t => charmOf(id) >= t).length;
+  const starText = (n, max = 5) => "★".repeat(n) + "☆".repeat(Math.max(0, max - n));
+  // 所有在卖的货架：主店 + 各家特色小店（各自的售卖间隔和卖价倍率）
+  function shelfGroups() {
+    const iv = sellIntervalMs();
+    return [{ sp: null, shelves: S.shelves, iv, mult: 1 },
+      ...Object.keys(S.sp).map(id => ({ sp: id, shelves: S.sp[id].shelves, iv: iv / (1 + spSpeed(id)), mult: 1 + SP.priceBonus }))];
+  }
+  const shelfPrice = (d, mult) => Math.round(priceOf(d) * mult);
+
+  // ---------- 食材研究：研究台 ----------
+  const canResearch = i => !i.todo && (DEV() || (i.kind === "raw" ? S.seenIngs.includes(i.id) : S.processed.includes(i.id)));
+  const jobOf = id => S.lab.jobs.find(j => j.id === id);
+  // 研究出新的加工品：原材料研究到 unlockProcLv 级，用到它、而且原料国家都已开通的加工品会被研究出来
+  function procCandidates(id) {
+    return PROC.filter(p => p.inputs.includes(id) && !S.processed.includes(p.id) && rawCities(p.id).every(c => S.cities.includes(c)));
+  }
+  function checkDiscoveries() {
+    const found = [];
+    Object.entries(S.lab.lv).forEach(([id, lv]) => {
+      if (ING[id].kind !== "raw" || lv < RS.unlockProcLv) return;
+      procCandidates(id).forEach(p => { if (!S.processed.includes(p.id)) { S.processed.push(p.id); addIng(p.id, effYield(p)); found.push(p); } });
+    });
+    return found;
+  }
+  function processLab(now = Date.now()) {
+    const done = [];
+    S.lab.jobs = S.lab.jobs.filter(j => {
+      if (j.end > now) return true;
+      S.lab.lv[j.id] = Math.max(rLv(j.id), j.to); done.push(j); return false;
+    });
+    return { done, found: done.length ? checkDiscoveries() : [] };
+  }
+
   function processShop(now) {
-    const iv = sellIntervalMs(), capMs = D.config.offlineCapHours * 3600 * 1000;
+    const capMs = D.config.offlineCapHours * 3600 * 1000;
     let gold = 0, sold = 0;
-    S.shelves.forEach(sh => {
+    shelfGroups().forEach(({ shelves, iv, mult }) => shelves.forEach(sh => {
       if (!sh.dish || sh.count <= 0) return;
       if (now - sh.last > capMs) sh.last = now - capMs;
       while (sh.count > 0 && now - sh.last >= iv) {
-        sh.count--; sh.last += iv; gold += priceOf(DISH[sh.dish]); sold++;
+        sh.count--; sh.last += iv; gold += shelfPrice(DISH[sh.dish], mult); sold++;
       }
-    });
+    }));
     S.gold += gold; S.sold += sold;
     return { gold, sold };
   }
@@ -220,8 +313,9 @@
   (function offline() {
     const away = Date.now() - S.lastSeen;
     const r = processShop(Date.now());
+    const lab = processLab();
     const ready = readySpots();
-    if (away > 30000 && (r.sold > 0 || ready > 0)) offlineMsg = { away, ...r, ready };
+    if (away > 30000 && (r.sold > 0 || ready > 0 || lab.done.length)) offlineMsg = { away, ...r, ready, lab };
   })();
 
   // ---------- 工具 ----------
@@ -241,6 +335,7 @@
     });
   })(["room", "codexGrid", "unlockedList", "dexCats", "ingDex", "storageDishes", "storageIngs", "furnitureList", "achList",
       "farmZones", "shopBonus", "shelves", "shelfExpand", "cityList", "foodStreet", "bookstore", "hardware",
+      "farmTabs", "farmHero", "labBenches", "labCats", "labList", "shopTabs", "spHead", "spScene", "spShelves", "spDecor", "spNew",
       "bag", "potItems", "methods", "quickCook", "bookViewerList", "saveInfo"]);
   const fmt = n => Math.floor(n).toLocaleString(I18N.locale);
   function fmtTime(sec) {
@@ -336,7 +431,7 @@
     const b = e.target.closest("[data-tab]"); if (b) switchTab(b.dataset.tab);
   });
   function switchTab(name) {
-    currentTab = name;
+    currentTab = name; editScene = null; sceneSel = null;
     const navTab = name;
     document.querySelectorAll("#bottomNav button").forEach(b => b.classList.toggle("active", b.dataset.tab === navTab));
     document.querySelectorAll(".panel").forEach(p => p.classList.toggle("active", p.id === "tab-" + name));
@@ -370,7 +465,9 @@
         <h2>${T("欢迎回来！")}</h2>
         <p>${T("你离开了 {0}。", fmtTime(m.away / 1000))}<br>
         ${m.sold ? `${T("小店卖出了 <b>{0}</b> 份菜，赚了 <b>🪙 {1}</b>。", m.sold, fmt(m.gold))}<br>` : ""}
-        ${m.ready ? T("农场有 <b>{0}</b> 个收获点可以收获了。", m.ready) : ""}</p>
+        ${m.ready ? T("农场有 <b>{0}</b> 个收获点可以收获了。", m.ready) : ""}
+        ${m.lab && m.lab.done.length ? `<br>${T("🔬 研究完成：{0}", m.lab.done.map(j => `${ING[j.id].emoji}${ING[j.id].name} Lv.${j.to}`).join("、"))}` : ""}
+        ${m.lab && m.lab.found.length ? `<br>${T("✨ 研究出了新的加工品：{0}", m.lab.found.map(p => p.emoji + p.name).join("、"))}` : ""}</p>
         <button class="primary" data-close>${T("好的")}</button>`), 450);
     }
     switchTab(currentTab);
@@ -404,14 +501,142 @@
     if (homeSub === "achievements") renderAchievements();
     if (homeSub === "postcards") renderPostcards();
   }
-  function renderRoom() {
-    const items = S.furniture.map(id => {
-      const f = FURN[id];
-      return `<div class="room-item" style="left:${f.x}%;top:${f.y}%" title="${f.name}">${emoArt(f.emoji, "l", f.id)}</div>`;
+  function renderRoom() { $("room").innerHTML = sceneHtml("home"); $("room").className = "room scene" + (editScene === "home" ? " editing" : ""); $("room").dataset.scene = "home"; }
+
+  // ---------- 装扮场景（我的家 / 特色小店共用）：墙面 + 地板 + 自由摆放的摆设 ----------
+  // 场景 key："home" 或 "sp:<主题id>"。装扮模式下可以拖动摆设，点一下选中后可以翻转、放大缩小、收起。
+  let editScene = null, sceneSel = null, decorTab = "items";
+  const sceneOf = key => key === "home" ? S.home : S.sp[key.slice(3)];
+  const shopOfKey = key => key && key.startsWith("sp:") ? SPSHOP[key.slice(3)] : null;
+  const SIZES = [0.7, 0.85, 1, 1.2, 1.45];
+  function sceneHtml(key) {
+    const sc = sceneOf(key); if (!sc) return "";
+    const edit = editScene === key, shop = shopOfKey(key);
+    const items = sc.items.map((it, i) => {
+      const d = DITEM[it.id];
+      return `<div class="sc-item${edit && sceneSel === i ? " sel" : ""}" data-sci="${i}" title="${d.name}"
+        style="left:${it.x}%;top:${it.y}%;z-index:${10 + Math.round(it.y)};--sz:${(d.size || 1) * (it.s || 1)};--fx:${it.f ? -1 : 1}">${emoArt(d.emoji, "l", d.id)}</div>`;
     }).join("");
-    $("room").innerHTML = `<div class="room-wall"><div class="room-window">🌤️</div></div><div class="room-floor"></div>
-      ${items}${S.furniture.length ? "" : `<div class="room-empty">${T("房间空空的……去“家具”里挑几件吧")}</div>`}`;
+    const sel = edit && sceneSel !== null && sc.items[sceneSel];
+    const tools = sel ? `<div class="sc-tools ${sel.y < 40 ? "below" : ""}" style="left:${Math.min(85, Math.max(15, sel.x))}%;top:${sel.y < 40 ? sel.y + 6 : sel.y - 22}%">
+        <button data-scact="flip" data-key="${key}" title="${T("翻转")}">↔️</button>
+        <button data-scact="small" data-key="${key}" title="${T("缩小")}">－</button>
+        <button data-scact="big" data-key="${key}" title="${T("放大")}">＋</button>
+        <button data-scact="store" data-key="${key}" title="${T("收起")}">📦</button></div>` : "";
+    const back = shop
+      ? `<div class="sc-awning" style="--c:${shop.color}"></div><div class="sc-sign">${shop.emoji} ${shop.name}</div><div class="sc-counter"></div>`
+      : `<div class="room-window">🌤️</div>`;
+    const empty = !sc.items.length && !edit ? `<div class="room-empty">${shop ? T("店里空空的……点右上角“布置”摆点东西吧") : T("房间空空的……点右上角“布置”，或者去“装扮”里挑几件吧")}</div>` : "";
+    return `<div class="room-wall" style="background:${WALL[sc.wall].bg}"></div><div class="room-floor" style="background:${FLOOR[sc.floor].bg}"></div>
+      ${back}${items}${tools}${empty}
+      <button class="sc-edit ${edit ? "on" : ""}" data-scedit="${key}">${edit ? T("✔ 完成") : T("✏️ 布置")}</button>
+      ${edit ? `<div class="sc-hint">${T("拖动摆设换位置；点一下选中，可以翻转、调大小、收起。下面可以换墙面、地板，添摆设。")}</div>` : ""}`;
   }
+  // 装扮面板：墙面 / 地板 / 摆设（买、换上、摆进来）
+  function decorPanel(key) {
+    const sc = sceneOf(key), shop = shopOfKey(key), sid = shop && shop.id;
+    const tabs = [["items", T("🪴 摆设")], ["walls", T("🧱 墙面")], ["floors", T("🟫 地板")]];
+    let html = `<div class="pills wide dp-tabs">${tabs.map(([id, n]) => `<button class="${decorTab === id ? "active" : ""}" data-dpt="${id}">${n}</button>`).join("")}</div>`;
+    if (decorTab === "walls" || decorTab === "floors") {
+      const list = decorTab === "walls" ? DC.walls : DC.floors, cur = decorTab === "walls" ? sc.wall : sc.floor;
+      html += list.map(w => {
+        const own = S.looks.includes(w.id), on = cur === w.id;
+        return `<div class="card look ${on ? "on" : ""}"><div class="look-swatch" style="background:${w.bg}"></div>
+          <div class="name">${w.name}</div>${shop ? `<div class="meta">${T("人气 +{0}", w.charm || 0)}</div>` : ""}
+          <div class="row">${on ? `<span class="meta">${T("✔ 使用中")}</span>` : own ? `<button class="ghost" data-look="${w.id}" data-key="${key}">${T("换上")}</button>`
+            : `<button data-buylook="${w.id}" data-key="${key}" ${G() < w.price ? "disabled" : ""}>🪙 ${fmt(w.price)}</button>`}</div></div>`;
+      }).join("");
+    } else {
+      let items = Object.values(DITEM);
+      if (sid) items = items.slice().sort((a, b) => itemCharm(b.id, sid) - itemCharm(a.id, sid));
+      html += items.map(d => {
+        const own = ownedN(d.id), free = own - placedN(d.id), match = sid && (d.tags || []).includes(sid);
+        const info = d.furn ? `${EFFECT_TEXT[d.effect]} +${pct(d.value)}` : "";
+        const charm = sid ? T("人气 +{0}", itemCharm(d.id, sid)) + (match ? ` · ${T("⭐ 本店最搭")}` : "") : "";
+        const buy = d.furn && own ? "" : `<button data-buyitem="${d.id}" data-key="${key}" ${G() < d.price ? "disabled" : ""}>🪙 ${fmt(d.price)}</button>`;
+        return `<div class="card deco ${match ? "match" : ""}">${emoArt(d.emoji, "l", d.id)}
+          <div class="name">${d.name}</div>
+          ${info ? `<div class="meta">${info}</div>` : ""}${charm ? `<div class="meta">${charm}</div>` : ""}
+          <div class="meta">${own ? T("有 {0} 件 · 空闲 {1} 件", own, free) : T("还没有")}</div>
+          <div class="row">${free > 0 ? `<button class="ghost" data-place="${d.id}" data-key="${key}">${T("摆进来")}</button>` : ""}${buy}</div></div>`;
+      }).join("");
+    }
+    return html;
+  }
+  function placeItem(key, id) {
+    const sc = sceneOf(key); if (!sc || freeN(id) <= 0) return;
+    const n = sc.items.length;
+    sc.items.push({ id, x: 30 + (n * 17) % 44, y: 62 + (n * 7) % 26, f: 0, s: 1 });
+    editScene = key; sceneSel = sc.items.length - 1;
+  }
+  function rerenderScene(key) { if (key === "home") { renderRoom(); if (homeSub === "furniture") renderFurniture(); } else renderShop(); }
+  document.addEventListener("click", e => {
+    const b = e.target.closest("[data-scedit],[data-scact],[data-dpt],[data-look],[data-buylook],[data-place],[data-buyitem]");
+    if (!b || b.disabled) return;
+    const key = b.dataset.key || b.dataset.scedit || editScene || "home";
+    if (b.dataset.dpt) { decorTab = b.dataset.dpt; rerenderScene(b.closest("#spDecor") ? "sp:" + spView : "home"); return; }
+    const sc = sceneOf(key); if (!sc) return;
+    if (b.dataset.scedit) {
+      editScene = editScene === key ? null : key; sceneSel = null; save();
+      if (editScene && key === "home" && homeSub !== "furniture") { homeSub = "furniture"; renderHome(); }
+      return rerenderScene(key);
+    }
+    if (b.dataset.scact) {
+      const it = sc.items[sceneSel]; if (!it) return;
+      const a = b.dataset.scact, si = SIZES.indexOf(it.s || 1);
+      if (a === "flip") it.f = it.f ? 0 : 1;
+      if (a === "small") it.s = SIZES[Math.max(0, (si < 0 ? 2 : si) - 1)];
+      if (a === "big") it.s = SIZES[Math.min(SIZES.length - 1, (si < 0 ? 2 : si) + 1)];
+      if (a === "store") { sc.items.splice(sceneSel, 1); sceneSel = null; }
+      save(); return rerenderScene(key);
+    }
+    if (b.dataset.look) { if (WALL[b.dataset.look]) sc.wall = b.dataset.look; else sc.floor = b.dataset.look; save(); return renderAll(); }
+    if (b.dataset.buylook) {
+      const id = b.dataset.buylook, w = WALL[id] || FLOOR[id];
+      if (!S.looks.includes(id) && spend(w.price)) {
+        S.looks.push(id); if (WALL[id]) sc.wall = id; else sc.floor = id;
+        save(); toast(T("换上了「{0}」！", w.name)); renderAll();
+      }
+      return;
+    }
+    if (b.dataset.place) { placeItem(key, b.dataset.place); save(); return renderAll(); }
+    if (b.dataset.buyitem) {
+      const id = b.dataset.buyitem, d = DITEM[id];
+      if (d.furn && S.furniture.includes(id)) return;
+      if (!spend(d.price)) return;
+      if (d.furn) { S.furniture.push(id); toast(T("{0} {1} 买回来啦！{2} +{3}", d.emoji, d.name, EFFECT_TEXT[d.effect], pct(d.value))); }
+      else { S.decor[id] = (S.decor[id] || 0) + 1; toast(T("{0} {1} 买回来啦！", d.emoji, d.name)); }
+      placeItem(key, id); save(); renderAll();
+    }
+  });
+  // 拖动摆设（只在装扮模式下）
+  let scDrag = null;
+  document.addEventListener("selectstart", e => { if (scDrag) e.preventDefault(); });
+  document.addEventListener("pointerdown", e => {
+    const el = e.target.closest(".scene.editing .sc-item"); if (!el) return;
+    const box = el.closest(".scene");
+    e.preventDefault();
+    scDrag = { key: box.dataset.scene, i: +el.dataset.sci, el, box, x0: e.clientX, y0: e.clientY, moved: false, id: e.pointerId };
+    el.classList.add("dragging");
+  });
+  window.addEventListener("pointermove", e => {
+    if (!scDrag || e.pointerId !== scDrag.id) return;
+    if (Math.abs(e.clientX - scDrag.x0) + Math.abs(e.clientY - scDrag.y0) > 4) scDrag.moved = true;
+    if (!scDrag.moved) return;
+    const r = scDrag.box.getBoundingClientRect();
+    scDrag.x = Math.max(4, Math.min(96, (e.clientX - r.left) / r.width * 100));
+    scDrag.y = Math.max(12, Math.min(94, (e.clientY - r.top) / r.height * 100));
+    Object.assign(scDrag.el.style, { left: scDrag.x + "%", top: scDrag.y + "%", zIndex: 10 + Math.round(scDrag.y) });
+  });
+  const scDrop = e => {
+    if (!scDrag || e.pointerId !== scDrag.id) return;
+    const d = scDrag; scDrag = null; d.el.classList.remove("dragging");
+    const sc = sceneOf(d.key); if (!sc || !sc.items[d.i]) return;
+    if (d.moved && d.x !== undefined) { sc.items[d.i].x = Math.round(d.x * 10) / 10; sc.items[d.i].y = Math.round(d.y * 10) / 10; sceneSel = d.i; save(); }
+    else sceneSel = sceneSel === d.i ? null : d.i;
+    rerenderScene(d.key);
+  };
+  window.addEventListener("pointerup", scDrop); window.addEventListener("pointercancel", scDrop);
   // ---------- 料理图鉴（全屏页）：按序号排、一页固定不滚动、翻页；未解锁只显示“？” ----------
   let codexQuery = "", codexPage = 0, codexPer = 32;
   const codexList = () => D.dishes.slice().sort((a, b) => a.no - b.no);
@@ -576,25 +801,8 @@
       : `<p class="sub">${T("仓库里没有食材。")}</p>`;
   }
   const EFFECT_TEXT = { sellPrice: T("卖价"), sellSpeed: T("顾客速度"), farmSpeed: T("农场生长") };
-  function renderFurniture() {
-    $("furnitureList").innerHTML = D.furniture.map(f => {
-      const owned = S.furniture.includes(f.id);
-      return `<div class="card">${emoArt(f.emoji, "l", f.id)}
-        <div class="name">${f.name}</div>
-        <div class="meta">${EFFECT_TEXT[f.effect]} +${pct(f.value)}</div>
-        <div class="row">${owned ? `<span class="meta">${T("✔ 已摆放")}</span>`
-          : `<button data-furn="${f.id}" ${G() < f.price ? "disabled" : ""}>🪙 ${fmt(f.price)}</button>`}</div>
-      </div>`;
-    }).join("");
-  }
-  $("furnitureList").addEventListener("click", e => {
-    const id = e.target.dataset.furn;
-    if (id && spend(FURN[id].price)) {
-      S.furniture.push(id); save();
-      toast(T("{0} {1} 摆进家里啦！{2} +{3}", FURN[id].emoji, FURN[id].name, EFFECT_TEXT[FURN[id].effect], pct(FURN[id].value)));
-      renderAll();
-    }
-  });
+  // 我的家 → 装扮：带加成的家具 + 摆设 + 墙面 / 地板
+  function renderFurniture() { $("furnitureList").innerHTML = decorPanel("home"); }
   function renderSettings() {
     document.querySelectorAll("[data-setting]").forEach(b => {
       const on = S.settings[b.dataset.setting];
@@ -619,42 +827,181 @@
   }));
 
   // ---------- 农场（参考《洋果子店》：区域随机收获，升级加新食材、多收获点、多掉落） ----------
+  // 农场页分两块：🌾 农场（区域场景 + 等级进度）/ 🔬 食材研究
+  let farmView = "farm", labCat = "all";
+  const spotsAt = lv => Math.min(FM.maxSpots, 1 + Math.floor((lv - 1) / FM.spotsEvery));
   function renderFarm() {
-    const now = Date.now();
+    $("farmTabs").innerHTML = [["farm", T("🌾 农场")], ["lab", T("🔬 食材研究") + (S.lab.jobs.length ? ` <small>${S.lab.jobs.length}</small>` : "")]]
+      .map(([id, n]) => `<button class="${farmView === id ? "active" : ""}" data-farmview="${id}">${n}</button>`).join("");
+    $("farm-main").classList.toggle("hidden", farmView !== "farm");
+    $("farm-lab").classList.toggle("hidden", farmView !== "lab");
+    if (farmView === "lab") return renderLab();
+    const now = Date.now(), lv = farmLv(), spots = farmSpots(), maxLv = D.cities.length, n = readySpots(now);
+    // 顶部：等级徽章 + 数值 + 等级进度条（每个点 = 一级；旗子 = 多一个收获点）
+    const nextSpotLv = spots < FM.maxSpots ? 1 + spots * FM.spotsEvery : null;
+    const opened = S.cities.map(c => CITY[c]);
+    const track = Array.from({ length: maxLv }, (_, i) => {
+      const L = i + 1, on = L <= lv, mile = L > 1 && spotsAt(L) > spotsAt(L - 1);
+      return `<div class="ft-dot ${on ? "on" : ""} ${mile ? "mile" : ""} ${L === lv ? "cur" : ""}" title="Lv.${L}${mile ? " · " + T("收获点 {0} 个", spotsAt(L)) : ""}">
+        <span>${on ? opened[i].emoji : L}</span>${mile ? `<i>🚩</i>` : ""}</div>`;
+    }).join("");
+    const growB = bonus("farmSpeed");
+    $("farmHero").innerHTML = `<div class="fh-badge"><small>${T("农场")}</small><b>Lv.${lv}</b><small>/ ${maxLv}</small></div>
+      <div class="fh-main">
+        <div class="fh-chips">
+          <span>📍 ${T("每个区域 {0} 个收获点", spots)}</span>
+          <span>🧺 ${T("每次掉落 {0}～{1} 份", ...FM.drops)}</span>
+          <span>⏱ ${T("冷却 {0}", fmtTime(farmCdMs() / 1000))}</span>
+          ${growB ? `<span>🪴 ${T("生长 +{0}", pct(growB))}</span>` : ""}
+        </div>
+        <div class="ft-track">${track}</div>
+        <div class="fh-next">${lv < maxLv ? T("再开通 1 个国家 → Lv.{0}，那里的食材也会长出来。", lv + 1) : T("农场已经满级啦！")}
+          ${nextSpotLv ? " " + T("🚩 Lv.{0}：每个区域多一个收获点。", nextSpotLv) : ""}</div>
+      </div>
+      <button class="primary fh-collect" id="collectAll" ${n ? "" : "disabled"}>${n ? T("一键收获 ×{0}", n) : T("一键收获")}</button>`;
+    // 区域：水彩小场景，收获点是一棵棵会长大的作物（外圈是生长进度）
+    const cd = farmCdMs();
     $("farmZones").innerHTML = D.farm.zones.map(z => {
       const f = S.farm[z.id];
-      if (!f) return `<div class="card plot locked">${emoArt(z.emoji, "l", "zone-" + z.id)}
-        <div class="name">${z.name}</div><div class="meta">${T("还没开垦")}</div>
-        <div class="row"><button class="ghost" data-goshop="hardware">${T("去五金店开垦")}</button></div></div>`;
-      const pool = zonePool(z);
-      const spots = f.spots.map((t, idx) => {
-        const ok = t <= now && pool.length;
-        return `<button class="spot ${ok ? "ready" : ""}" data-harvest="${z.id}" data-idx="${idx}" ${ok ? "" : "disabled"}>${ok ? `${z.emoji} ${T("收获")}` : (pool.length ? fmtTime((t - now) / 1000) : T("没有可收的"))}</button>`;
+      const all = z.pool.filter(id => ING[id] && !ING[id].todo), pool = zonePool(z);
+      const chips = pool.map(id => {
+        const i = ING[id], l = rLv(id);
+        return `<span class="fz-ing" title="${i.name}${l > 1 ? " · " + T("研究 Lv.{0}", l) : ""}">${i.emoji}${l > 1 ? `<sup>${l}</sup>` : ""}</span>`;
       }).join("");
-      return `<div class="card plot ${f.spots.some(t => t <= now) && pool.length ? "ready" : ""}"><span class="lv">Lv.${farmLv()}</span>
-        ${emoArt(z.emoji, "l", "zone-" + z.id)}
-        <div class="name">${z.name}</div>
-        <div class="meta">${T("每次收获 {0}～{1} 份，随机掉落：", ...FM.drops)}</div>
-        <div class="stash">${pool.length ? pool.map(id => `<span title="${ING[id].name}">${ING[id].emoji}</span>`).join("") : `<span class="meta">${T("开通对应国家后才会长出东西")}</span>`}</div>
-        <div class="row spots">${spots}</div>
-      </div>`;
+      // 还没开通的国家：按国家合并成一个灰色小标签（🔒 🗼×5）
+      const locked = {};
+      all.filter(id => !S.cities.includes(ING[id].city)).forEach(id => { (locked[ING[id].city] = locked[ING[id].city] || []).push(ING[id].name); });
+      const lockChips = Object.entries(locked).map(([c, names]) => `<span class="fz-more" title="${T("开通{0}后长出：{1}", CITY[c].name, names.join("、"))}">${CITY[c].emoji}×${names.length}</span>`).join("");
+      const foot = `<div class="fz-pool"><div class="fz-pool-h">${T("会长出的食材 {0}/{1} 种", pool.length, all.length)}</div>${chips}${lockChips ? `<div class="fz-locked">🔒 ${lockChips}</div>` : ""}</div>`;
+      if (!f) return `<div class="fz fz-${z.id} locked">
+        <div class="fz-head"><span class="fz-emo">${z.emoji}</span><b>${z.name}</b><span class="fz-tag">${T("还没开垦")}</span></div>
+        <div class="fz-scene"><div class="fz-fog"><div class="fz-lock">🔒</div>
+          <button data-zone="${z.id}" ${G() < z.unlockCost ? "disabled" : ""}>${T("开垦 🪙{0}", fmt(z.unlockCost))}</button></div></div>${foot}</div>`;
+      const ready = f.spots.filter(t => t <= now).length;
+      const spotBtns = f.spots.map((t, idx) => {
+        const ok = t <= now && pool.length, p = ok ? 1 : Math.max(0, Math.min(1, 1 - (t - now) / cd));
+        const crop = ok ? ING[pool[(idx * 7 + z.id.length) % pool.length]].emoji : p > 0.5 ? "🌿" : "🌱";
+        return `<button class="fz-spot ${ok ? "ready" : ""}" style="--p:${(p * 100).toFixed(1)}%" data-harvest="${z.id}" data-idx="${idx}" ${ok ? "" : "disabled"}>
+          <span class="fz-crop">${crop}</span><span class="fz-t">${ok ? T("收获") : pool.length ? fmtTime((t - now) / 1000) : T("没有可收的")}</span></button>`;
+      }).join("");
+      return `<div class="fz fz-${z.id} ${ready && pool.length ? "ready" : ""}">
+        <div class="fz-head"><span class="fz-emo">${z.emoji}</span><b>${z.name}</b><span class="fz-tag">${pool.length ? T("可收 {0}/{1}", ready, f.spots.length) : T("开通对应国家后才会长出东西")}</span></div>
+        <div class="fz-scene"><div class="fz-spots">${spotBtns}</div></div>${foot}</div>`;
     }).join("");
-    const n = readySpots(now);
-    $("collectAll").disabled = !n;
-    $("collectAll").textContent = n ? T("一键收获 ×{0}", n) : T("一键收获");
   }
-  $("collectAll").addEventListener("click", () => {
-    const all = {};
-    Object.keys(S.farm).forEach(zid => S.farm[zid].spots.forEach((_, idx) => {
-      const got = harvest(zid, idx); if (got) Object.entries(got).forEach(([id, n]) => { all[id] = (all[id] || 0) + n; });
-    }));
-    if (Object.keys(all).length) { save(); toast(T("收获了：{0}", gotText(all))); renderAll(); }
-  });
+  // 收获时在手指 / 鼠标的位置飘出“+🥚×2”
+  function floatGain(x, y, text) {
+    const el = document.createElement("div");
+    el.className = "float-gain"; el.textContent = text;
+    el.style.left = x + "px"; el.style.top = y + "px";
+    document.body.appendChild(el); setTimeout(() => el.remove(), 1400);
+  }
+  function buyZone(id) {
+    const z = ZONE[id];
+    if (!S.farm[z.id] && spend(z.unlockCost)) { S.farm[z.id] = { spots: [] }; toast(T("开垦了{0}！", z.name)); normalize(); save(); renderAll(); }
+  }
   $("tab-farm").addEventListener("click", e => {
+    const v = e.target.closest("[data-farmview]"); if (v) { farmView = v.dataset.farmview; return renderFarm(); }
+    const zb = e.target.closest("[data-zone]"); if (zb && !zb.disabled) return buyZone(zb.dataset.zone);
+    if (e.target.closest("#collectAll")) {
+      const all = {};
+      Object.keys(S.farm).forEach(zid => S.farm[zid].spots.forEach((_, idx) => {
+        const got = harvest(zid, idx); if (got) Object.entries(got).forEach(([id, n]) => { all[id] = (all[id] || 0) + n; });
+      }));
+      if (Object.keys(all).length) { save(); toast(T("收获了：{0}", gotText(all))); floatGain(e.clientX, e.clientY, gotText(all)); renderAll(); }
+      return;
+    }
+    const lc = e.target.closest("[data-labcat]"); if (lc) { labCat = lc.dataset.labcat; return renderLab(); }
+    const rb = e.target.closest("[data-research]"); if (rb && !rb.disabled) return startResearch(rb.dataset.research);
     const t = e.target.closest("[data-harvest]"); if (!t || t.disabled) return;
     const got = harvest(t.dataset.harvest, +t.dataset.idx);
-    if (got) { save(); toast(T("收获了：{0}", gotText(got))); renderAll(); }
+    if (got) { save(); floatGain(e.clientX, e.clientY, gotText(got)); renderAll(); }
   });
+
+  // ---------- 食材研究 ----------
+  // 研究一级：花金币 + 这种食材若干份 + 一段现实时间（关掉页面也照样计时）。研究台在五金店加买。
+  function researchCost(id) { const lv = rLv(id); return lv >= RS.maxLv ? null : { gold: RS.goldCost[lv - 1], n: RS.ingCost[lv - 1], sec: RS.timeSec[lv - 1], to: lv + 1 }; }
+  function researchBlock(id) {   // 不能开始研究的原因；能开始返回 ""
+    const c = researchCost(id); if (!c) return T("已满级");
+    if (jobOf(id)) return T("研究中");
+    if (S.lab.jobs.length >= S.lab.benches) return T("研究台都在忙");
+    if (G() < c.gold) return T("金币不够");
+    if (!DEV() && (S.inventory[id] || 0) < c.n) return T("食材不够");
+    return "";
+  }
+  function startResearch(id) {
+    const c = researchCost(id), why = researchBlock(id);
+    if (why) { toast(why); return; }
+    if (!spend(c.gold)) return;
+    if (!DEV()) S.inventory[id] -= c.n;
+    S.lab.jobs.push({ id, to: c.to, end: Date.now() + c.sec * 1000 });
+    save(); toast(T("🔬 开始研究 {0}{1} → Lv.{2}", ING[id].emoji, ING[id].name, c.to)); renderAll();
+  }
+  // 每一级带来的效果（给卡片上的说明用）
+  function researchEffects(i, lv) {
+    const out = [];
+    if (lv > 1) out.push(T("品质：用到它的料理售价 +{0}", pct(RS.qualityPerLv * (lv - 1))));
+    if (i.kind === "raw") { const x = RS.farmExtra[lv - 1] || 0; if (x && D.farm.zones.some(z => z.pool.includes(i.id))) out.push(T("产量：农场收获时 {0} 几率多掉 1 份", pct(x))); }
+    else { const y = RS.procYieldPlus[lv - 1] || 0; if (y) out.push(T("产量：每次多做出 {0} 份", y)); }
+    return out;
+  }
+  function researchNext(i) {
+    const lv = rLv(i.id); if (lv >= RS.maxLv) return "";
+    const parts = [T("品质 +{0}", pct(RS.qualityPerLv))];
+    if (i.kind === "raw") {
+      const nx = RS.farmExtra[lv] || 0, cur = RS.farmExtra[lv - 1] || 0;
+      if (nx > cur && D.farm.zones.some(z => z.pool.includes(i.id))) parts.push(T("农场多掉 {0}", pct(nx)));
+      if (lv + 1 === RS.unlockProcLv) { const k = procCandidates(i.id).length; if (k) parts.push(T("✨ 研究出 {0} 种新加工品", k)); }
+    } else {
+      const nx = RS.procYieldPlus[lv] || 0, cur = RS.procYieldPlus[lv - 1] || 0;
+      if (nx > cur) parts.push(T("每次多做 {0} 份", nx));
+    }
+    return parts.join(" · ");
+  }
+  function renderLab() {
+    const now = Date.now();
+    const benches = Array.from({ length: S.lab.benches }, (_, k) => {
+      const j = S.lab.jobs[k];
+      if (!j) return `<div class="card bench idle"><div class="bench-ico">🧪</div><div class="name">${T("空闲的研究台")}</div><div class="meta">${T("从下面挑一种食材开始研究吧")}</div></div>`;
+      const i = ING[j.id], total = RS.timeSec[j.to - 2] * 1000, p = Math.max(0, Math.min(1, 1 - (j.end - now) / total));
+      return `<div class="card bench">${ingArt(j.id, "m")}<div class="name">${i.name}</div><div class="meta">Lv.${j.to - 1} → Lv.${j.to}</div>
+        <div class="bar"><i style="width:${p * 100}%"></i></div><div class="meta">${T("还要 {0}", fmtTime((j.end - now) / 1000))}</div></div>`;
+    }).join("");
+    const more = S.lab.benches - RS.startBenches < RS.benchCosts.length
+      ? `<div class="card bench add"><div class="bench-ico">➕</div><div class="name">${T("再添一张研究台")}</div><button class="ghost" data-goshop="hardware">${T("去五金店")}</button></div>` : "";
+    $("labBenches").innerHTML = benches + more;
+    const list = D.ingredients.filter(canResearch);
+    const cats = D.categories.filter(c => list.some(i => i.category === c.id));
+    const nLv = list.filter(i => rLv(i.id) > 1).length;
+    $("labCats").innerHTML = `<button class="${labCat === "all" ? "active" : ""}" data-labcat="all">${T("全部")} <small>${list.length}</small></button>`
+      + `<button class="${labCat === "done" ? "active" : ""}" data-labcat="done">${T("⭐ 研究过的")} <small>${nLv}</small></button>`
+      + cats.map(c => `<button class="${labCat === c.id ? "active" : ""}" data-labcat="${c.id}">${c.emoji} ${c.name}</button>`).join("");
+    const shown = list.filter(i => labCat === "all" || (labCat === "done" ? rLv(i.id) > 1 : i.category === labCat));
+    $("labList").innerHTML = shown.length ? shown.map(i => {
+      const lv = rLv(i.id), c = researchCost(i.id), job = jobOf(i.id), why = researchBlock(i.id), eff = researchEffects(i, lv);
+      return `<div class="card lab-card ${job ? "busy" : ""} ${lv >= RS.maxLv ? "max" : ""}">${ingArt(i.id, "l")}
+        <div class="name">${i.name}</div>
+        <div class="stars" title="Lv.${lv}">${starText(lv, RS.maxLv)}</div>
+        ${eff.length ? eff.map(t => `<div class="meta eff">${t}</div>`).join("") : `<div class="meta">${T("还没研究过")}</div>`}
+        ${c ? `<div class="meta nx">${T("下一级：{0}", researchNext(i))}</div>
+          <div class="meta">🪙${fmt(c.gold)} · ${i.emoji}×${c.n} <span class="${DEV() || (S.inventory[i.id] || 0) >= c.n ? "" : "missing"}">(${T("有 {0}", S.inventory[i.id] || 0)})</span> · ⏱${fmtTime(c.sec)}</div>
+          <div class="row"><button data-research="${i.id}" ${why ? `disabled title="${why}"` : ""}>${job ? T("研究中…") : T("研究 → Lv.{0}", c.to)}</button></div>`
+          : `<div class="meta">${T("✔ 已满级")}</div>`}
+      </div>`;
+    }).join("") : `<p class="sub wide">${T("还没有能研究的食材。先去食品街买点、或者在农场收获吧。")}</p>`;
+  }
+  // 研究完成：弹提示；研究出新加工品时弹窗
+  function checkLab() {
+    if (!S.lab.jobs.length) return;
+    const r = processLab(); if (!r.done.length) return;
+    save();
+    r.done.forEach((j, k) => setTimeout(() => toast(T("🔬 {0}{1} 研究到 Lv.{2} 啦！", ING[j.id].emoji, ING[j.id].name, j.to)), k * 1900));
+    if (r.found.length) showModal(`<div class="big">✨</div><h2>${T("研究出了新的加工品！")}</h2>
+      <div class="found-list">${r.found.map(p => `<div>${ingArt(p.id, "m")}<b>${p.name}</b><span class="meta">${recipeText({ ...p, ingredients: p.inputs })}</span></div>`).join("")}</div>
+      <p class="sub">${T("配方已经记进食材图鉴，还各送了一份放进背包。以后在厨房“已会做的”里可以一键加工。")}</p>
+      <button class="primary" data-close>${T("太好了")}</button>`);
+    renderAll();
+  }
 
   // ---------- 厨房 ----------
   // 锅里放食材 + 选一个做法 → 加工品或料理（都要自己猜）
@@ -698,7 +1045,7 @@
     const list = RECIPES.filter(known);
     const card = r => {
       const n = canMake(r);
-      const out = r.isProc ? T("得到 {0}×{1} · 仓库 {2}", r.emoji, r.yield, S.inventory[r.id] || 0) : T("库存 {0} 份 · 🪙{1} · Lv.{2}", S.dishStock[r.id] || 0, priceOf(r), masteryLv(r.id));
+      const out = r.isProc ? T("得到 {0}×{1} · 仓库 {2}", r.emoji, effYield(r), S.inventory[r.id] || 0) : T("库存 {0} 份 · 🪙{1} · Lv.{2}", S.dishStock[r.id] || 0, priceOf(r), masteryLv(r.id));
       return `<div class="card">${r.isProc ? ingArt(r.id, "m") : dishArt(r, "m")}
         <div class="name">${r.name}</div>
         <div class="meta">${r.ingredients.map(x => `<span class="${(S.inventory[x] || 0) ? "" : "missing"}">${ING[x].emoji}${S.inventory[x] || 0}</span>`).join(" ")} · ${methodText(r.method)}</div>
@@ -718,7 +1065,7 @@
   function make(r, n) {
     n = Math.min(n, canMake(r)); if (n < 1) return 0;
     r.ingredients.forEach(x => S.inventory[x] -= n);
-    if (r.isProc) addIng(r.id, n * r.yield);
+    if (r.isProc) addIng(r.id, n * effYield(r));
     else { S.dishStock[r.id] = (S.dishStock[r.id] || 0) + n; gainMastery(r.id, n); }
     if (!S.methodsUsed.includes(r.method)) S.methodsUsed.push(r.method);
     return n;
@@ -728,7 +1075,7 @@
     const r = RECIPES.find(x => x.id === id), n = make(r, +e.target.dataset.n);
     if (n) {
       save();
-      toast(r.isProc ? T("加工好了 {0} {1} ×{2}", r.emoji, r.name, n * r.yield) : T("做好了 {0} {1} ×{2}，去店铺上架吧", r.emoji, r.name, n));
+      toast(r.isProc ? T("加工好了 {0} {1} ×{2}", r.emoji, r.name, n * effYield(r)) : T("做好了 {0} {1} ×{2}，去店铺上架吧", r.emoji, r.name, n));
       renderAll();
     }
   });
@@ -771,7 +1118,7 @@
     make(match, 1);
     if (known(match)) {
       save();
-      msg.textContent = match.isProc ? T("加工好了 {0} ×{1}，已放进背包。", match.name, match.yield) : T("做好了一份「{0}」，去店铺上架吧！", match.name);
+      msg.textContent = match.isProc ? T("加工好了 {0} ×{1}，已放进背包。", match.name, effYield(match)) : T("做好了一份「{0}」，去店铺上架吧！", match.name);
       renderAll(); return;
     }
     msg.textContent = "";
@@ -780,7 +1127,7 @@
       showModal(`${ingArt(match.id, "xl")}
         <h2>${T("新加工品：{0}！", match.name)}</h2>
         <p>${match.desc}</p>
-        <p>${T("得到 {0} {1} ×{2}，已放进背包。", match.emoji, match.name, match.yield)}<br>${T("配方：{0}", recipeText(match))}</p>
+        <p>${T("得到 {0} {1} ×{2}，已放进背包。", match.emoji, match.name, effYield(match))}<br>${T("配方：{0}", recipeText(match))}</p>
         <button class="primary" data-close>${T("收入食材图鉴")}</button>`);
     } else {
       S.dishes.push(match.id); save();
@@ -971,36 +1318,111 @@
     showModal(postcardHtml(PCARD[c.dataset.pc]) + `<div class="row"><button class="primary" data-close>${T("好")}</button></div>`);
   });
 
-  function renderShop() {
-    renderOrders();
-    const iv = sellIntervalMs(), now = Date.now();
-    const bp = bonus("sellPrice"), bs = bonus("sellSpeed");
-    $("shopBonus").innerHTML = T("每个货架约 {0} 秒卖出一份", (iv / 1000).toFixed(1)) + (bp ? " " + T("· 卖价 +{0}", pct(bp)) : "") + (bs ? " " + T("· 顾客速度 +{0}", pct(bs)) : "") + " " + T("· 累计卖出 {0} 份", S.sold);
-    const stocked = D.dishes.filter(d => (S.dishStock[d.id] || 0) > 0);
-    $("shelves").innerHTML = S.shelves.map((sh, idx) => {
+  // 店铺页：🏪 主店 / 各家特色小店 / ＋ 开新店
+  let spView = "main";
+  function shelfCards(g) {
+    const now = Date.now(), { shelves, iv, mult, sp } = g, spAttr = sp ? ` data-sp="${sp}"` : "";
+    const stocked = D.dishes.filter(d => (S.dishStock[d.id] || 0) > 0 && (!sp || SP_DISHES[sp].has(d.id)));
+    return shelves.map((sh, idx) => {
       if (!sh.dish) {
-        return `<div class="card shelf empty-shelf">${emoArt("🧺", "l", "shelf" + idx)}
+        return `<div class="card shelf empty-shelf">${emoArt(sp ? SPSHOP[sp].emoji : "🧺", "l", "shelf" + idx)}
           <div class="name">${T("空货架 {0}", idx + 1)}</div>
           <div class="row col">${stocked.length ? stocked.map(d =>
-            `<button data-stock="${d.id}" data-idx="${idx}">${T("摆上 {0}{1}（{2}）", d.emoji, d.name, S.dishStock[d.id])}</button>`).join("")
-            : `<span class="meta">${T("没有成菜可以上架，先去厨房做菜吧")}</span>`}</div></div>`;
+            `<button data-stock="${d.id}" data-idx="${idx}"${spAttr}>${T("摆上 {0}{1}（{2}）", d.emoji, d.name, S.dishStock[d.id])}</button>`).join("")
+            : `<span class="meta">${sp ? T("没有这家店能卖的成菜。去厨房做几道{0}的料理吧", SPSHOP[sp].name) : T("没有成菜可以上架，先去厨房做菜吧")}</span>`}</div></div>`;
       }
       const d = DISH[sh.dish], stock = S.dishStock[d.id] || 0;
       const prog = sh.count > 0 ? Math.min(1, (now - sh.last) / iv) : 0;
       return `<div class="card shelf ${sh.count ? "" : "sold-out"}">${dishArt(d, "l")}
         <div class="name">${d.name}</div>
-        <div class="meta">${sh.count ? T("在售 {0}/{1} 份 · 🪙{2}/份", sh.count, SH.shelfCapacity, priceOf(d)) : T("已售罄！")}</div>
+        <div class="meta">${sh.count ? T("在售 {0}/{1} 份 · 🪙{2}/份", sh.count, SH.shelfCapacity, shelfPrice(d, mult)) : T("已售罄！")}</div>
         <div class="bar"><i style="width:${prog * 100}%"></i></div>
         <div class="meta">${sh.count ? T("下一位顾客 {0}", fmtTime((iv - (now - sh.last)) / 1000)) : T("库存还有 {0} 份", stock)}</div>
         <div class="row">
-          <button data-restock="${idx}" ${!stock || sh.count >= SH.shelfCapacity ? "disabled" : ""}>${T("补货")}</button>
-          <button class="ghost" data-unstock="${idx}">${T("撤下")}</button>
+          <button data-restock="${idx}"${spAttr} ${!stock || sh.count >= SH.shelfCapacity ? "disabled" : ""}>${T("补货")}</button>
+          <button class="ghost" data-unstock="${idx}"${spAttr}>${T("撤下")}</button>
         </div></div>`;
     }).join("");
+  }
+  function renderShopTabs() {
+    if (spView !== "main" && spView !== "new" && !S.sp[spView]) spView = "main";
+    const tabs = [["main", T("🏪 主店")], ...Object.keys(S.sp).map(id => [id, `${SPSHOP[id].emoji} ${SPSHOP[id].name}`]), ["new", T("＋ 开特色小店")]];
+    $("shopTabs").innerHTML = tabs.map(([id, n]) => `<button class="${spView === id ? "active" : ""}" data-spview="${id}">${n}</button>`).join("");
+    ["main", "special", "new"].forEach(v => $("shop-" + v).classList.toggle("hidden", (spView === "main" || spView === "new" ? spView : "special") !== v));
+  }
+  function renderShop() {
+    renderShopTabs();
+    if (spView === "new") return renderSpNew();
+    if (spView !== "main") return renderSpecial(spView);
+    renderOrders();
+    const iv = sellIntervalMs();
+    const bp = bonus("sellPrice"), bs = bonus("sellSpeed");
+    $("shopBonus").innerHTML = T("每个货架约 {0} 秒卖出一份", (iv / 1000).toFixed(1)) + (bp ? " " + T("· 卖价 +{0}", pct(bp)) : "") + (bs ? " " + T("· 顾客速度 +{0}", pct(bs)) : "") + " " + T("· 累计卖出 {0} 份", S.sold);
+    $("shelves").innerHTML = shelfCards(shelfGroups()[0]);
     $("shelfExpand").innerHTML = S.shelfCount - SH.startShelves < SH.expandCosts.length
       ? `<button class="ghost" data-goshop="hardware">${T("🔨 想要更多货架？去商店街的五金店扩建")}</button>`
       : `<span class="sub">${T("货架已经扩建到最大啦")}</span>`;
   }
+  // 一家特色小店：店面场景（可布置）+ 人气 + 货架（只能摆主题料理）+ 装修面板
+  function renderSpecial(id) {
+    const shop = SPSHOP[id], s = S.sp[id], key = "sp:" + id, g = shelfGroups().find(x => x.sp === id);
+    const charm = charmOf(id), stars = spStars(id), nextStar = SP.stars[stars];
+    const dishes = SP_DISHES[id], got = [...dishes].filter(x => S.dishes.includes(x)).length;
+    $("spHead").innerHTML = `<div class="sp-title">${shop.emoji} ${shop.name} <span class="stars" title="${T("人气 {0}", charm)}">${starText(stars)}</span></div>
+      <div class="sub">${shop.desc}</div>
+      <div class="fh-chips">
+        <span>💖 ${T("人气 {0}", charm)}${nextStar !== undefined ? ` <small>${T("（再 {0} 点升一颗星）", nextStar - charm)}</small>` : ""}</span>
+        <span>🏃 ${T("顾客速度 +{0}", pct(spSpeed(id)))}</span>
+        <span>💰 ${T("主题料理卖价 +{0}", pct(SP.priceBonus))}</span>
+        <span>⏱ ${T("每个货架约 {0} 秒卖出一份", (g.iv / 1000).toFixed(1))}</span>
+        <span>📖 ${T("主题料理 {0}/{1} 道已研发", got, dishes.size)}</span>
+      </div>`;
+    const sc = $("spScene");
+    sc.className = "room scene shopfront" + (editScene === key ? " editing" : ""); sc.dataset.scene = key;
+    sc.innerHTML = sceneHtml(key);
+    $("spShelves").innerHTML = shelfCards(g);
+    const k = s.shelfCount - shop.shelves;
+    $("spExpand").innerHTML = k < shop.shelfCosts.length
+      ? `<button class="ghost" data-spshelf="${id}" ${G() < shop.shelfCosts[k] ? "disabled" : ""}>${T("🧺 加一个货架 🪙{0}", fmt(shop.shelfCosts[k]))}</button>`
+      : `<span class="sub">${T("货架已经扩建到最大啦")}</span>`;
+    $("spDecorWrap").classList.toggle("hidden", editScene !== key);
+    if (editScene === key) $("spDecor").innerHTML = decorPanel(key);
+  }
+  function renderSpNew() {
+    $("spNew").innerHTML = SP.shops.map(shop => {
+      const own = !!S.sp[shop.id], open = DEV() || S.cities.includes(shop.country), c = CITY[shop.country];
+      const dishes = SP_DISHES[shop.id], got = [...dishes].filter(x => S.dishes.includes(x)).length;
+      return `<div class="card taped sp-card ${open || own ? "" : "locked"}" style="--c:${shop.color}">
+        <div class="sp-mini" style="--c:${shop.color}"><span>${shop.emoji}</span></div>
+        <div class="name">${shop.name}</div>
+        <div class="meta">${shop.desc}</div>
+        <div class="meta">${T("主题料理 {0}/{1} 道已研发", got, dishes.size)} · ${T("卖价 +{0}", pct(SP.priceBonus))}</div>
+        <div class="row">${own ? `<button class="ghost" data-spview="${shop.id}">${T("进店看看")}</button>`
+          : open ? `<button data-spbuy="${shop.id}" ${G() < shop.price ? "disabled" : ""}>${T("开张 🪙{0}", fmt(shop.price))}</button>`
+          : `<span class="meta">🔒 ${T("先开通 {0}{1}", c.emoji, c.name)}</span>`}</div></div>`;
+    }).join("");
+  }
+  function openSpShop(id) {
+    const shop = SPSHOP[id]; if (!shop || S.sp[id] || !(DEV() || S.cities.includes(shop.country))) return;
+    if (!spend(shop.price)) return;
+    S.sp[id] = { shelfCount: shop.shelves, shelves: [], wall: shop.wall, floor: shop.floor, items: [] };
+    [shop.wall, shop.floor].forEach(l => { if (!S.looks.includes(l)) S.looks.push(l); });   // 开张送这家店的墙面和地板
+    normalize(); save(); spView = id;
+    if (currentTab !== "shop") switchTab("shop"); else renderAll();
+    showModal(`<div class="big">${shop.emoji}</div><h2>${T("{0} 开张啦！", shop.name)}</h2>
+      <p>${shop.desc}<br>${T("这家店的货架只摆主题料理，卖价 +{0}。点店面右上角的“布置”摆点东西，人气越高顾客来得越快。", pct(SP.priceBonus))}</p>
+      <button class="primary" data-close>${T("开门营业")}</button>`);
+  }
+  document.addEventListener("click", e => {
+    const v = e.target.closest("[data-spview]");
+    if (v) { spView = v.dataset.spview; editScene = null; sceneSel = null; if (currentTab !== "shop") switchTab("shop"); else renderShop(); return; }
+    const b = e.target.closest("[data-spbuy]"); if (b && !b.disabled) return openSpShop(b.dataset.spbuy);
+    const x = e.target.closest("[data-spshelf]");
+    if (x && !x.disabled) {
+      const id = x.dataset.spshelf, s = S.sp[id], cost = SPSHOP[id].shelfCosts[s.shelfCount - SPSHOP[id].shelves];
+      if (cost !== undefined && spend(cost)) { s.shelfCount++; normalize(); save(); toast(T("{0}多了一个货架！", SPSHOP[id].name)); renderAll(); }
+    }
+  });
   function stockShelf(sh, dishId) {
     const room = SH.shelfCapacity - (sh.dish === dishId ? sh.count : 0), n = Math.min(room, S.dishStock[dishId] || 0);
     if (n <= 0) return 0;
@@ -1010,16 +1432,17 @@
   }
   $("tab-shop").addEventListener("click", e => {
     const t = e.target.closest("button"); if (!t) return;
+    const shelves = t.dataset.sp ? S.sp[t.dataset.sp].shelves : S.shelves;
     if (t.dataset.stock) {
-      const n = stockShelf(S.shelves[+t.dataset.idx], t.dataset.stock);
+      const n = stockShelf(shelves[+t.dataset.idx], t.dataset.stock);
       if (n) { save(); toast(T("上架了 {0} ×{1}", DISH[t.dataset.stock].name, n)); renderAll(); }
     }
     if (t.dataset.restock !== undefined) {
-      const sh = S.shelves[+t.dataset.restock], n = stockShelf(sh, sh.dish);
+      const sh = shelves[+t.dataset.restock], n = stockShelf(sh, sh.dish);
       if (n) { save(); toast(T("补货 ×{0}", n)); renderAll(); }
     }
     if (t.dataset.unstock !== undefined) {
-      const sh = S.shelves[+t.dataset.unstock];
+      const sh = shelves[+t.dataset.unstock];
       S.dishStock[sh.dish] = (S.dishStock[sh.dish] || 0) + sh.count;
       sh.dish = null; sh.count = 0; save(); renderAll();
     }
@@ -1173,7 +1596,7 @@
     const go = e.target.dataset.go, un = e.target.dataset.unlock;
     if (go) { streetTab = "food"; switchTab("market"); }
     if (un && spend(CITY[un].unlockCost)) {
-      S.cities.push(un); normalize(); save();
+      S.cities.push(un); normalize(); checkDiscoveries(); save();
       const farmNew = D.farm.zones.flatMap(z => z.pool).filter(id => ING[id] && !ING[id].todo && ING[id].city === un).map(id => ING[id].emoji + ING[id].name).join("、");
       showModal(`<div class="big">✈️</div><h2>${T("{0}航线已开通！", CITY[un].name)}</h2>
         <p>${CITY[un].desc}<br>${T("去当地集市看看有什么新食材吧。")}${farmNew ? `<br>${T("农场升到 Lv.{0}，也会长出 {1} 啦。", farmLv(), farmNew)}` : ""}</p>
@@ -1248,9 +1671,19 @@
       <div class="row">${extraShelf < SH.expandCosts.length
         ? `<button data-shelf-buy="1" ${G() < SH.expandCosts[extraShelf] ? "disabled" : ""}>🪙 ${fmt(SH.expandCosts[extraShelf])}</button>`
         : `<span class="meta">${T("已到上限")}</span>`}</div></div>`;
+    const extraBench = S.lab.benches - RS.startBenches;
+    const bench = `<div class="card">${emoArt("🧪", "l", "hw-bench")}
+      <div class="name">${T("研究台")}</div><div class="meta">${T("现有 {0} 张 · 可以同时研究几种食材", S.lab.benches)}</div>
+      <div class="row">${extraBench < RS.benchCosts.length
+        ? `<button data-bench-buy="1" ${G() < RS.benchCosts[extraBench] ? "disabled" : ""}>🪙 ${fmt(RS.benchCosts[extraBench])}</button>`
+        : `<span class="meta">${T("已到上限")}</span>`}</div></div>`;
+    const spCard = `<div class="card">${emoArt("🏬", "l", "hw-sp")}
+      <div class="name">${T("特色小店")}</div><div class="meta">${T("已开张 {0} / {1} 家", Object.keys(S.sp).length, SP.shops.length)}</div>
+      <div class="row"><button class="ghost" data-spview="new">${T("去店铺开店")}</button></div></div>`;
     $("hardware").innerHTML = `<div class="bag-label wide cat-head">${T("🍳 新食材制作方式")}</div>${methods}
       <div class="bag-label wide cat-head">${T("🌾 新农场")}</div>${zoneCards}
-      <div class="bag-label wide cat-head">${T("🏪 新店（货架）")}</div>${shelf}`;
+      <div class="bag-label wide cat-head">${T("🔬 食材研究")}</div>${bench}
+      <div class="bag-label wide cat-head">${T("🏪 新店（货架）")}</div>${shelf}${spCard}`;
   }
   $("streetTabs").addEventListener("click", e => {
     const b = e.target.closest("[data-street]"); if (!b) return;
@@ -1277,12 +1710,10 @@
       const m = METHOD[t.dataset.methodBuy];
       if (spend(m.unlockCost)) { S.methods.push(m.id); save(); toast(`${T("解锁了新做法：")}${m.emoji} ${m.name}`); renderAll(); }
     }
-    if (t.dataset.zone) {
-      const z = ZONE[t.dataset.zone];
-      if (!S.farm[z.id] && spend(z.unlockCost)) {
-        S.farm[z.id] = { spots: [] }; toast(T("开垦了{0}！", z.name));
-        normalize(); save(); renderAll();
-      }
+    if (t.dataset.zone) buyZone(t.dataset.zone);
+    if (t.dataset.benchBuy) {
+      const cost = RS.benchCosts[S.lab.benches - RS.startBenches];
+      if (cost !== undefined && spend(cost)) { S.lab.benches++; save(); toast(T("多了一张研究台！")); renderAll(); }
     }
     if (t.dataset.shelfBuy) {
       const cost = SH.expandCosts[S.shelfCount - SH.startShelves];
@@ -1377,7 +1808,7 @@
   // ---------- 渲染与主循环 ----------
   function renderTop() {
     $("gold").textContent = DEV() ? "∞" : fmt(S.gold);
-    $("onShelf").textContent = S.shelves.reduce((s, sh) => s + (sh.dish ? sh.count : 0), 0);
+    $("onShelf").textContent = shelfGroups().reduce((n, g) => n + g.shelves.reduce((s, sh) => s + (sh.dish ? sh.count : 0), 0), 0);
   }
   function renderAll() {
     renderTop();
@@ -1403,12 +1834,12 @@
       }
     }
     if (uiAcc > 1) {          // 每秒刷新计时与按钮状态（厨房不刷新，避免打断拖拽）
-      uiAcc = 0; renderTop(); checkAchievements(); checkOrders(); renderOrderBadge();
+      uiAcc = 0; renderTop(); checkAchievements(); checkOrders(); checkLab(); renderOrderBadge();
       if (currentTab === "shop") renderShop();
       if (currentTab === "farm") renderFarm();
       if (currentTab === "market") renderStreet();
       if (currentTab === "map") renderMap();
-      if (currentTab === "home" && homeSub === "furniture") renderFurniture();
+      if (currentTab === "home" && homeSub === "furniture" && !scDrag) renderFurniture();
     }
     if (saveAcc > 5) { saveAcc = 0; save(); }
   }
@@ -1427,7 +1858,8 @@
     $("dbgGold").onclick = () => { S.gold += 5000; renderAll(); };
     $("dbgTime").onclick = () => {
       const ms = 5 * 60 * 1000;
-      S.shelves.forEach(sh => sh.last -= ms);
+      shelfGroups().forEach(g => g.shelves.forEach(sh => sh.last -= ms));
+      S.lab.jobs.forEach(j => j.end -= ms); checkLab();
       Object.values(S.farm).forEach(f => { f.spots = f.spots.map(t => t - ms); });
       processShop(Date.now()); save(); renderAll(); toast(T("时间快进了 5 分钟"));
     };

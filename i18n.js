@@ -80,6 +80,8 @@
     byId(D.achievements, d.achievements, ["name", "desc"]);
     byId(D.furniture, d.furniture, ["name"]);
     byId(D.farm.zones, d.farm, ["name"]);
+    if (D.decor) [D.decor.walls, D.decor.floors, D.decor.items].forEach(list => byId(list, d.decor, ["name"]));
+    if (D.specialty) byId(D.specialty.shops, d.specialty, ["name", "desc"]);
     byId(D.postcards, d.postcards, ["title", "from", "text"]);
     if (d.orderSays) D.postcards.forEach(p => (p.orders || []).forEach((o, k) => { const t = (d.orderSays[p.id] || [])[k]; if (t) o.say = t; }));
     // “参考：洋果子店……”这类开发备注
