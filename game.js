@@ -1156,12 +1156,15 @@
   // 顾客点名的菜：这道菜用到的食材所在国家都已开通，并且玩家已经试出来过，或者手里有这本书（知道配方）
   const dishAvail = id => !!bookOf(id) && DISH_CITIES(id).every(c => S.cities.includes(c)) && (S.dishes.includes(id) || hasBook(id));
   const storyStep = p => S.story[p.id] || 0;
+  // 旅行中的老顾客：明信片写了 after（他在家乡寄的那张），要先收到那张，他才会从新的国家来下单
+  const travelOk = p => !p.after || S.postcards.includes(p.after);
+  const homeOf = p => p.after && PCARD[p.after] ? CITY[PCARD[p.after].city] : null;
   const storyLeft = p => (p.orders || []).length > storyStep(p);
   function spawnOrder() {
     // 特别顾客只点家乡菜。还有剧情订单没做完的顾客，按顺序来下一张剧情订单；剧情走完的顾客下随机的家乡菜订单。
     const busy = S.orders.map(o => o.card);
     const localOf = c => D.dishes.filter(d => d.city === c && dishAvail(d.id));
-    const cands = D.postcards.filter(p => S.cities.includes(p.city) && !busy.includes(p.id)).filter(p =>
+    const cands = D.postcards.filter(p => S.cities.includes(p.city) && !busy.includes(p.id) && travelOk(p)).filter(p =>
       storyLeft(p) ? p.orders[storyStep(p)].items.every(it => dishAvail(it.dish)) : localOf(p.city).length);
     if (!cands.length) return false;
     const card = pick(cands), city = card.city;
@@ -1224,6 +1227,7 @@
           <div class="pc-left">
             <div class="pc-text">${p.text}</div>
             <div class="pc-from">—— ${p.from}</div>
+            ${homeOf(p) ? `<div class="pc-trip">${T("✈️ 来自{0}{1}的老朋友", homeOf(p).emoji, homeOf(p).name)}</div>` : ""}
           </div>
           <div class="pc-right">
             <div class="pc-stamp"><span>${c.emoji}</span><small>${c.name}</small></div>
@@ -1280,7 +1284,7 @@
       const last = story && o.step === p.orders.length - 1, say = story ? p.orders[o.step].say : "";
       return `<div class="card order ${ok ? "ready" : ""}">
         <div class="name">${p.emoji} ${T("{0} 的特别订单", p.from)}</div>
-        <div class="meta">${CITY[o.city].emoji} ${CITY[o.city].name}${story && p.orders.length > 1 ? ` · ${T("剧情订单 {0}/{1}", o.step + 1, p.orders.length)}` : ""}</div>
+        <div class="meta">${CITY[o.city].emoji} ${CITY[o.city].name}${homeOf(p) ? ` · ${T("✈️ 从{0}{1}来旅行", homeOf(p).emoji, homeOf(p).name)}` : ""}${story && p.orders.length > 1 ? ` · ${T("剧情订单 {0}/{1}", o.step + 1, p.orders.length)}` : ""}</div>
         ${say ? `<div class="order-say">${T("「{0}」", say)}</div>` : ""}
         ${o.items.map(it => `<div class="order-item">${itemText(it)} <span class="meta">${T("（现有 {0}）", orderHave(it))}</span></div>`).join("")}
         <div class="meta">${T("回礼：售价 ×{0} 的金币", OD.goldMult)}${last && !S.postcards.includes(p.id) ? T(" + 📮明信片") : ""}</div>
