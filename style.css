@@ -923,3 +923,5 @@ html[lang="en"] .book-mini .name { font-size: 15px; }
 @media (max-width: 640px) { .sc-item .sticker.has-img { --size: 76px; } }
 
 .pc-trip { font-size: 12px; color: var(--accent-2); text-align: right; margin-top: 2px; }
+.dp-cats { grid-column: 1 / -1; margin: -4px 0 0; }
+.dp-cats button { font-size: 14px; padding: 3px 10px; }

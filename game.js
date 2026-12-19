@@ -509,7 +509,7 @@
 
   // ---------- 装扮场景（我的家 / 特色小店共用）：墙面 + 地板 + 自由摆放的摆设 ----------
   // 场景 key："home" 或 "sp:<主题id>"。装扮模式下可以拖动摆设，点一下选中后可以翻转、放大缩小、收起。
-  let editScene = null, sceneSel = null, decorTab = "items";
+  let editScene = null, sceneSel = null, decorTab = "items", decorCat = "all";
   const sceneOf = key => key === "home" ? S.home : S.sp[key.slice(3)];
   const shopOfKey = key => key && key.startsWith("sp:") ? SPSHOP[key.slice(3)] : null;
   const SIZES = [0.7, 0.85, 1, 1.2, 1.45];
@@ -553,8 +553,15 @@
             : `<button data-buylook="${w.id}" data-key="${key}" ${G() < w.price ? "disabled" : ""}>🪙 ${fmt(w.price)}</button>`}</div></div>`;
       }).join("");
     } else {
-      let items = Object.values(DITEM);
+      // 按用途分类筛选：全部 / 已拥有 / 床与沙发 / 桌椅柜架 / ……
+      const all = Object.values(DITEM);
+      const cats = [["all", T("全部"), all.length], ["own", T("✔ 已拥有"), all.filter(d => ownedN(d.id)).length],
+        ...DC.cats.map(c => [c.id, `${c.emoji} ${c.name}`, all.filter(d => d.cat === c.id).length])];
+      if (!cats.some(c => c[0] === decorCat)) decorCat = "all";
+      html += `<div class="pills wide dp-cats">${cats.map(([id, n, k]) => `<button class="${decorCat === id ? "active" : ""}" data-dcat="${id}">${n} <small>${k}</small></button>`).join("")}</div>`;
+      let items = all.filter(d => decorCat === "all" || (decorCat === "own" ? ownedN(d.id) > 0 : d.cat === decorCat));
       if (sid) items = items.slice().sort((a, b) => itemCharm(b.id, sid) - itemCharm(a.id, sid));
+      if (!items.length) html += `<p class="sub wide">${T("这一类还没有东西")}</p>`;
       html += items.map(d => {
         const own = ownedN(d.id), free = own - placedN(d.id), match = sid && (d.tags || []).includes(sid);
         const info = d.furn ? `${EFFECT_TEXT[d.effect]} +${pct(d.value)}` : "";
@@ -572,14 +579,16 @@
   function placeItem(key, id) {
     const sc = sceneOf(key); if (!sc || freeN(id) <= 0) return;
     const n = sc.items.length;
-    sc.items.push({ id, x: 30 + (n * 17) % 44, y: 62 + (n * 7) % 26, f: 0, s: 1 });
+    const onWall = DITEM[id].cat === "wall";
+    sc.items.push({ id, x: 30 + (n * 17) % 44, y: onWall ? 30 + (n * 5) % 12 : 62 + (n * 7) % 26, f: 0, s: 1 });
     editScene = key; sceneSel = sc.items.length - 1;
   }
   function rerenderScene(key) { if (key === "home") { renderRoom(); if (homeSub === "furniture") renderFurniture(); } else renderShop(); }
   document.addEventListener("click", e => {
-    const b = e.target.closest("[data-scedit],[data-scact],[data-dpt],[data-look],[data-buylook],[data-place],[data-buyitem]");
+    const b = e.target.closest("[data-scedit],[data-scact],[data-dpt],[data-dcat],[data-look],[data-buylook],[data-place],[data-buyitem]");
     if (!b || b.disabled) return;
     const key = b.dataset.key || b.dataset.scedit || editScene || "home";
+    if (b.dataset.dcat) { decorCat = b.dataset.dcat; rerenderScene(b.closest("#spDecor") ? "sp:" + spView : "home"); return; }
     if (b.dataset.dpt) { decorTab = b.dataset.dpt; rerenderScene(b.closest("#spDecor") ? "sp:" + spView : "home"); return; }
     const sc = sceneOf(key); if (!sc) return;
     if (b.dataset.scedit) {

@@ -81,6 +81,7 @@
     byId(D.furniture, d.furniture, ["name"]);
     byId(D.farm.zones, d.farm, ["name"]);
     if (D.decor) [D.decor.walls, D.decor.floors, D.decor.items].forEach(list => byId(list, d.decor, ["name"]));
+    if (D.decor && D.decor.cats) byId(D.decor.cats, d.decorCats, ["name"]);
     if (D.specialty) byId(D.specialty.shops, d.specialty, ["name", "desc"]);
     byId(D.postcards, d.postcards, ["title", "from", "text"]);
     if (d.orderSays) D.postcards.forEach(p => (p.orders || []).forEach((o, k) => { const t = (d.orderSays[p.id] || [])[k]; if (t) o.say = t; }));
