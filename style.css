@@ -745,7 +745,11 @@ html[lang="en"] .book-mini .name { font-size: 15px; }
 .scene .room-floor { inset: 66% 0 0 0; border-top: 2.5px solid var(--line); }
 .scene .room-window { z-index: 1; }
 .scene.editing { height: 320px; box-shadow: 0 0 0 4px #f3d79a, 3px 5px 0 rgba(91,58,40,.18); }
-.sc-item { position: absolute; transform: translate(-50%, -78%); animation: rise .4s ease both; }
+.sc-item { position: absolute; transform: translate(-50%, -78%); animation: sc-in .35s ease both; }
+/* 只淡入，不碰 transform：通用的 rise 动画结束时是 transform:none，会把上面的居中 translate 冲掉，
+   导致摆设松手后整体偏移半个身位，看起来“放不住” */
+@keyframes sc-in { from { opacity: 0; } to { opacity: 1; } }
+.scene.editing .sc-item { animation: none; }
 .sc-item .sticker { transform: scale(calc(var(--sz, 1) * var(--fx, 1)), var(--sz, 1)); transform-origin: 50% 80%; transition: transform .15s; }
 .scene.editing .sc-item { cursor: grab; touch-action: none; }
 .scene.editing .sc-item::after { content: ""; position: absolute; inset: 2px; border: 2px dashed rgba(91,58,40,.25); border-radius: 50%; pointer-events: none; }
@@ -915,7 +919,7 @@ html[lang="en"] .book-mini .name { font-size: 15px; }
 .room-bg { position: absolute; inset: 0; background-size: cover; background-position: center 55%; }
 .sc-item .sticker.has-img { --size: 104px; }
 .shopfront .sc-item .sticker.has-img { --size: 92px; }
-.sc-item .sticker.has-img img { width: 100%; height: 100%; filter: none; }
+.sc-item .sticker.has-img img { width: 100%; height: 100%; filter: drop-shadow(0 3px 2px rgba(60, 40, 25, .28)); }
 @media (max-width: 640px) { .sc-item .sticker.has-img { --size: 76px; } }
 
 .pc-trip { font-size: 12px; color: var(--accent-2); text-align: right; margin-top: 2px; }
