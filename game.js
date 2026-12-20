@@ -405,7 +405,7 @@
   const artOK = {};
   function washOf(id) { let h = 0; for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return WASH[h % WASH.length]; }
   // 图片地址带上版本号（和 sw.js 的 VERSION 一起改）：发版后浏览器不会沿用之前缓存的“图片不存在”
-  const ASSET_V = "v0.22";
+  const ASSET_V = "v0.23";
   const artSrc = (kind, id) => `images/${kind}/${id}.png?${ASSET_V}`;
   let artDirty = false;
   function preloadArt() {
