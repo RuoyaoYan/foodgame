@@ -43,6 +43,7 @@
   // 能摆的东西 = 带加成的家具（每件 1 件）+ 摆设（可以买很多件）
   const DITEM = Object.fromEntries([...D.furniture.map(f => [f.id, { ...f, furn: true, size: 1, charm: SP.furnCharm, tags: [] }]), ...DC.items.map(i => [i.id, i])]);
   const SPSHOP = Object.fromEntries(SP.shops.map(s => [s.id, s]));
+  const PACK = Object.fromEntries(DC.packs.map(p => [p.country, p]));
   // 每家主题店能卖的料理 = 它那几本食谱书里的料理
   const SP_DISHES = Object.fromEntries(SP.shops.map(s => [s.id, new Set(s.books.filter(b => BOOK[b]).flatMap(b => BOOK[b].dishes))]));
   const DEF_WALL = DC.walls[0].id, DEF_FLOOR = DC.floors[0].id;
@@ -71,6 +72,7 @@
       home: { wall: DEF_WALL, floor: DEF_FLOOR, items: [] },   // 我的家：墙面、地板、摆放的东西 [{id, x, y, f 翻转, s 大小}]
       looks: [DEF_WALL, DEF_FLOOR],   // 买到的墙面 / 地板
       decor: {},              // 买到的摆设 { 摆设id: 件数 }
+      packs: ["china"],        // 买下的家具包（按国家）
       sp: {},                 // 开张的特色小店 { 主题id: { shelfCount, shelves, wall, floor, items } }
       lab: { benches: RS.startBenches, jobs: [], lv: {} },   // 食材研究：研究台数、进行中的研究 [{id, to, end}]、每种食材的研究等级
       settings: { music: true, sfx: true, devView: false },
@@ -168,6 +170,9 @@
     fixScene(st.home);
     st.looks = [...new Set([DEF_WALL, DEF_FLOOR, ...(st.looks || [])])].filter(k => WALL[k] || FLOOR[k]);
     if (!st.decor || typeof st.decor !== "object") st.decor = {};
+    // v0.38：家具按国家分成家具包。旧存档里已经有的家具，它们所属的家具包直接算买过
+    if (!Array.isArray(raw.packs)) st.packs = [...new Set(["china", ...(st.furniture || []), ...Object.keys(st.decor)].map(id => DITEM[id] ? DITEM[id].country : id))];
+    st.packs = st.packs.filter(c => PACK[c]);
     Object.keys(st.decor).forEach(k => { if (!DITEM[k] || DITEM[k].furn) delete st.decor[k]; });
     if (!st.sp || typeof st.sp !== "object") st.sp = {};
     Object.keys(st.sp).forEach(k => {
@@ -253,6 +258,9 @@
   const ownedN = id => DITEM[id].furn ? (S.furniture.includes(id) ? 1 : 0) : (S.decor[id] || 0);
   const placedN = id => allScenes().reduce((s, sc) => s + sc.items.filter(it => it.id === id).length, 0);
   const freeN = id => ownedN(id) - placedN(id);
+  // 家具包：买下某国的家具包后，这个国家的家具才能在“装扮”里买
+  const packOwned = c => DEV() || S.packs.includes(c);
+  const itemOpen = d => packOwned(d.country);
   // ---------- 特色小店：人气 = 墙面 + 地板 + 摆设（和主题最搭的摆设人气翻倍） ----------
   const itemCharm = (id, shopId) => { const d = DITEM[id]; return (d.charm || 0) * ((d.tags || []).includes(shopId) ? SP.tagMult : 1); };
   function charmOf(shopId) {
@@ -335,7 +343,7 @@
     });
   })(["room", "codexGrid", "unlockedList", "dexCats", "ingDex", "storageDishes", "storageIngs", "furnitureList", "achList",
       "farmZones", "shopBonus", "shelves", "shelfExpand", "cityList", "foodStreet", "bookstore", "hardware",
-      "farmTabs", "farmHero", "labBenches", "labCats", "labList", "shopTabs", "spHead", "spScene", "spShelves", "spDecor", "spNew",
+      "farmTabs", "furnitureShop", "farmHero", "labBenches", "labCats", "labList", "shopTabs", "spHead", "spScene", "spShelves", "spDecor", "spNew",
       "bag", "potItems", "methods", "quickCook", "bookViewerList", "saveInfo"]);
   const fmt = n => Math.floor(n).toLocaleString(I18N.locale);
   function fmtTime(sec) {
@@ -513,19 +521,26 @@
   const sceneOf = key => key === "home" ? S.home : S.sp[key.slice(3)];
   const shopOfKey = key => key && key.startsWith("sp:") ? SPSHOP[key.slice(3)] : null;
   const SIZES = [0.7, 0.85, 1, 1.2, 1.45];
+  // 图层：每件东西有一个图层号 l（-9～9，默认 0，挂饰默认 -1）。图层高的一定挡在图层低的前面；
+  // 同一图层里，越靠下（y 越大）越靠前。玩家可以在工具条里“上移一层 / 下移一层”。
+  const LAYER_MAX = 9;
+  const zOf = it => 10 + ((it.l || 0) + LAYER_MAX) * 100 + Math.round(it.y);
   function sceneHtml(key) {
     const sc = sceneOf(key); if (!sc) return "";
     const edit = editScene === key, shop = shopOfKey(key);
     const items = sc.items.map((it, i) => {
       const d = DITEM[it.id];
       return `<div class="sc-item${edit && sceneSel === i ? " sel" : ""}" data-sci="${i}" title="${d.name}"
-        style="left:${it.x}%;top:${it.y}%;z-index:${10 + Math.round(it.y)};--sz:${(d.size || 1) * (it.s || 1)};--fx:${it.f ? -1 : 1}">${decorArt(d, "l")}</div>`;
+        style="left:${it.x}%;top:${it.y}%;z-index:${zOf(it)};--sz:${(d.size || 1) * (it.s || 1)};--fx:${it.f ? -1 : 1}">${decorArt(d, "l")}</div>`;
     }).join("");
     const sel = edit && sceneSel !== null && sc.items[sceneSel];
     const tools = sel ? `<div class="sc-tools ${sel.y < 40 ? "below" : ""}" style="left:${Math.min(85, Math.max(15, sel.x))}%;top:${sel.y < 40 ? sel.y + 6 : sel.y - 22}%">
         <button data-scact="flip" data-key="${key}" title="${T("翻转")}">↔️</button>
         <button data-scact="small" data-key="${key}" title="${T("缩小")}">－</button>
         <button data-scact="big" data-key="${key}" title="${T("放大")}">＋</button>
+        <button data-scact="down" data-key="${key}" title="${T("下移一层")}" ${(sel.l || 0) <= -LAYER_MAX ? "disabled" : ""}>⬇️</button>
+        <span class="sc-layer" title="${T("图层高的挡在前面")}">${T("第 {0} 层", sel.l || 0)}</span>
+        <button data-scact="up" data-key="${key}" title="${T("上移一层")}" ${(sel.l || 0) >= LAYER_MAX ? "disabled" : ""}>⬆️</button>
         <button data-scact="store" data-key="${key}" title="${T("收起")}">📦</button></div>` : "";
     const back = shop
       ? `<div class="sc-awning" style="--c:${shop.color}"></div><div class="sc-sign">${shop.emoji} ${shop.name}</div><div class="sc-counter"></div>`
@@ -554,7 +569,9 @@
       }).join("");
     } else {
       // 按用途分类筛选：全部 / 已拥有 / 床与沙发 / 桌椅柜架 / ……
-      const all = Object.values(DITEM);
+      const every = Object.values(DITEM);
+      const all = every.filter(d => itemOpen(d) || ownedN(d.id) > 0);
+      const lockedN = every.length - all.length;
       const cats = [["all", T("全部"), all.length], ["own", T("✔ 已拥有"), all.filter(d => ownedN(d.id)).length],
         ...DC.cats.map(c => [c.id, `${c.emoji} ${c.name}`, all.filter(d => d.cat === c.id).length])];
       if (!cats.some(c => c[0] === decorCat)) decorCat = "all";
@@ -562,6 +579,9 @@
       let items = all.filter(d => decorCat === "all" || (decorCat === "own" ? ownedN(d.id) > 0 : d.cat === decorCat));
       if (sid) items = items.slice().sort((a, b) => itemCharm(b.id, sid) - itemCharm(a.id, sid));
       if (!items.length) html += `<p class="sub wide">${T("这一类还没有东西")}</p>`;
+      if (lockedN) html += `<div class="card deco more-furn wide-card"><div class="name">${T("🪑 还有 {0} 件家具没解锁", lockedN)}</div>
+        <div class="meta">${T("开通国家后，去商店街的家具店买那个国家的家具包，里面的家具就会出现在这里。")}</div>
+        <div class="row"><button class="ghost" data-goshop="furniture">${T("去家具店")}</button></div></div>`;
       html += items.map(d => {
         const own = ownedN(d.id), free = own - placedN(d.id), match = sid && (d.tags || []).includes(sid);
         const info = d.furn ? `${EFFECT_TEXT[d.effect]} +${pct(d.value)}` : "";
@@ -569,6 +589,7 @@
         const buy = d.furn && own ? "" : `<button data-buyitem="${d.id}" data-key="${key}" ${G() < d.price ? "disabled" : ""}>🪙 ${fmt(d.price)}</button>`;
         return `<div class="card deco ${match ? "match" : ""}">${decorArt(d, "l")}
           <div class="name">${d.name}</div>
+          <div class="meta">${CITY[d.country] ? CITY[d.country].emoji + " " + CITY[d.country].name : ""}</div>
           ${info ? `<div class="meta">${info}</div>` : ""}${charm ? `<div class="meta">${charm}</div>` : ""}
           <div class="meta">${own ? T("有 {0} 件 · 空闲 {1} 件", own, free) : T("还没有")}</div>
           <div class="row">${free > 0 ? `<button class="ghost" data-place="${d.id}" data-key="${key}">${T("摆进来")}</button>` : ""}${buy}</div></div>`;
@@ -580,7 +601,7 @@
     const sc = sceneOf(key); if (!sc || freeN(id) <= 0) return;
     const n = sc.items.length;
     const onWall = DITEM[id].cat === "wall";
-    sc.items.push({ id, x: 30 + (n * 17) % 44, y: onWall ? 30 + (n * 5) % 12 : 62 + (n * 7) % 26, f: 0, s: 1 });
+    sc.items.push({ id, x: 30 + (n * 17) % 44, y: onWall ? 30 + (n * 5) % 12 : 62 + (n * 7) % 26, f: 0, s: 1, l: onWall ? -1 : 0 });
     editScene = key; sceneSel = sc.items.length - 1;
   }
   function rerenderScene(key) { if (key === "home") { renderRoom(); if (homeSub === "furniture") renderFurniture(); } else renderShop(); }
@@ -602,6 +623,8 @@
       if (a === "flip") it.f = it.f ? 0 : 1;
       if (a === "small") it.s = SIZES[Math.max(0, (si < 0 ? 2 : si) - 1)];
       if (a === "big") it.s = SIZES[Math.min(SIZES.length - 1, (si < 0 ? 2 : si) + 1)];
+      if (a === "up") it.l = Math.min(LAYER_MAX, (it.l || 0) + 1);
+      if (a === "down") it.l = Math.max(-LAYER_MAX, (it.l || 0) - 1);
       if (a === "store") { sc.items.splice(sceneSel, 1); sceneSel = null; }
       save(); return rerenderScene(key);
     }
@@ -618,6 +641,7 @@
     if (b.dataset.buyitem) {
       const id = b.dataset.buyitem, d = DITEM[id];
       if (d.furn && S.furniture.includes(id)) return;
+      if (!itemOpen(d)) { toast(T("先去家具店买{0}家具包", CITY[d.country].name)); return; }
       if (!spend(d.price)) return;
       if (d.furn) { S.furniture.push(id); toast(T("{0} {1} 买回来啦！{2} +{3}", d.emoji, d.name, EFFECT_TEXT[d.effect], pct(d.value))); }
       else { S.decor[id] = (S.decor[id] || 0) + 1; toast(T("{0} {1} 买回来啦！", d.emoji, d.name)); }
@@ -641,7 +665,7 @@
     const r = scDrag.box.getBoundingClientRect();
     scDrag.x = Math.max(4, Math.min(96, (e.clientX - r.left) / r.width * 100));
     scDrag.y = Math.max(12, Math.min(94, (e.clientY - r.top) / r.height * 100));
-    Object.assign(scDrag.el.style, { left: scDrag.x + "%", top: scDrag.y + "%", zIndex: 10 + Math.round(scDrag.y) });
+    Object.assign(scDrag.el.style, { left: scDrag.x + "%", top: scDrag.y + "%", zIndex: zOf({ l: (sceneOf(scDrag.key).items[scDrag.i] || {}).l, y: scDrag.y }) });
   });
   const scDrop = e => {
     if (!scDrag || e.pointerId !== scDrag.id) return;
@@ -1634,6 +1658,7 @@
     if (streetTab === "food") renderFoodStreet();
     if (streetTab === "books") renderBookstore();
     if (streetTab === "hardware") renderHardware();
+    if (streetTab === "furniture") renderFurnitureShop();
   }
   function renderFoodStreet() {
     const list = buyableIngs();
@@ -1667,6 +1692,22 @@
         <div class="meta">${c ? c.emoji + " " + c.name + " · " : ""}${T("共 {0} 道菜", b.dishes.length)}</div>
         <div class="row"><button data-book="${b.id}" ${G() < b.price ? "disabled" : ""}>${T("购买 🪙{0}", fmt(b.price))}</button></div></div>`;
     }).join("") : `<p class="sub wide">${T("书店暂时没有新书了。开通新的国家，或者买下手里这些书，新的书就会陆续上架。")}</p>`);
+  }
+  // 🪑 家具店：每个国家一个家具包。开通国家后能买，买下后包里的家具出现在“我的家 → 装扮”里
+  function renderFurnitureShop() {
+    const byC = {};
+    Object.values(DITEM).forEach(d => { (byC[d.country] = byC[d.country] || []).push(d); });
+    $("furnitureShop").innerHTML = D.cities.filter(c => PACK[c.id] && byC[c.id]).map(c => {
+      const list = byC[c.id], pk = PACK[c.id], own = S.packs.includes(c.id), open = DEV() || S.cities.includes(c.id);
+      const have = list.filter(d => ownedN(d.id) > 0).length;
+      return `<div class="card taped pack-card ${own ? "owned" : ""} ${open || own ? "" : "locked"}">
+        <div class="pack-head"><span class="pack-flag">${c.emoji}</span><div><div class="name">${T("{0}家具包", c.name)}</div>
+          <div class="meta">${T("{0} 件", list.length)}${own ? " · " + T("已有 {0} 件", have) : ""}</div></div></div>
+        <div class="pack-items">${list.map(d => `<span title="${d.name}">${decorArt(d, "s")}</span>`).join("")}</div>
+        <div class="row">${own ? `<span class="meta">${T("✔ 已购入")}</span><button class="ghost" data-godecor="1">${T("去装扮")}</button>`
+          : open ? `<button data-packbuy="${c.id}" ${G() < pk.price ? "disabled" : ""}>${pk.price ? T("买下家具包 🪙{0}", fmt(pk.price)) : T("免费领取")}</button>`
+          : `<span class="meta">🔒 ${T("先开通 {0}{1}", c.emoji, c.name)}</span>`}</div></div>`;
+    }).join("");
   }
   function renderHardware() {
     const methods = D.methods.filter(m => m.unlockCost).map(m => {
@@ -1709,6 +1750,16 @@
     streetTab = b.dataset.street; renderStreet();
   });
   $("tab-market").addEventListener("click", e => {
+    const pb = e.target.closest("[data-packbuy]");
+    if (pb && !pb.disabled) {
+      const c = pb.dataset.packbuy, pk = PACK[c];
+      if (!S.packs.includes(c) && (DEV() || S.cities.includes(c)) && spend(pk.price)) {
+        S.packs.push(c); save();
+        toast(T("{0}{1}家具包到货啦！去“我的家 → 装扮”里挑吧", CITY[c].emoji, CITY[c].name)); renderAll();
+      }
+      return;
+    }
+    if (e.target.closest("[data-godecor]")) { homeSub = "furniture"; decorTab = "items"; decorCat = "all"; switchTab("home"); return; }
     const t = e.target.closest("button"); if (!t || t.disabled) return;
     const id = t.dataset.buy;
     if (id) {
