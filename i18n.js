@@ -77,7 +77,9 @@
     byId(D.dishes, d.dishes, ["name", "hint", "story"]);
     byId(D.books, d.books, ["name", "desc"]);
     byId(D.achievementCategories, d.achievementCategories, ["name"]);
-    byId(D.achievements, d.achievements, ["name", "desc"]);
+    byId(D.achievements, d.achievements, ["name", "desc", "hint"]);
+    byId(D.achievementTiers, d.achievementTiers, ["name"]);
+    byId(D.titles, d.titles, ["name"]);
     byId(D.furniture, d.furniture, ["name"]);
     byId(D.farm.zones, d.farm, ["name"]);
     if (D.decor) [D.decor.walls, D.decor.floors, D.decor.items].forEach(list => byId(list, d.decor, ["name"]));

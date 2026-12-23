@@ -522,9 +522,49 @@ main { padding: 22px 28px 120px; max-width: 1240px; margin: 0 auto; }
   border: 2.5px solid var(--line); border-radius: var(--wobble); background: #fffdf9; color: var(--ink); outline: none;
 }
 .search:focus { box-shadow: 0 0 0 4px rgba(216,105,63,.25); }
-.ach .ach-icon { font-size: 34px; line-height: 1.1; }
+/* 成就：长条卡片，一行一个 */
+#achList.cards { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+#achList .card.ach { flex-direction: row; align-items: center; gap: 16px; padding: 12px 18px; text-align: left; transform: none; }
+.ach .ach-icon { flex: none; width: 46px; font-size: 34px; line-height: 1.1; text-align: center; }
+.ach-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.ach-prog { display: flex; align-items: center; gap: 12px; }
+.ach-prog .meta { flex: none; min-width: 84px; }
+.ach-side { flex: none; min-width: 72px; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+.ach.ready::before { background: #fff4d6 !important; }
+.ach-side button { white-space: nowrap; }
+#homeTabs button { position: relative; }
+.ach-gold { font-size: 15px; white-space: nowrap; }
 .ach.done::before { background: #fdf6e8 !important; }
-.ach .bar { width: 90%; }
+.ach .bar { flex: 1; width: auto; min-width: 0; }
+.ach .ach-tier { font-size: 12px; line-height: 1; color: #fff; background: var(--tier); border-radius: 999px; padding: 4px 9px; }
+.ach.locked .ach-tier { opacity: .6; }
+.ach.done::before { border-color: var(--tier) !important; }
+.ach-set { display: flex; flex-wrap: wrap; gap: 4px; }
+.ach-set .sticker { --size: 30px; }
+.ach-set .no { width: 30px; height: 30px; line-height: 27px; text-align: center; border: 2px dashed rgba(91,58,40,.3); border-radius: 50%; color: var(--ink-soft); }
+.card.locked .ach-set .sticker .emo { filter: none; }
+.card.locked .ach-set .sticker::before { opacity: 1; }
+#achList .wide { grid-column: 1 / -1; min-width: 0; }
+@media (max-width: 720px) {   /* 手机：分类排成一行，左右滑动 */
+  #achList .pills { flex-wrap: nowrap; overflow-x: auto; padding: 4px 4px 8px; }
+  #achList .pills button { flex: none; }
+  #achList .card.ach { gap: 10px; padding: 12px; }
+  .ach .ach-icon { width: 34px; font-size: 26px; }
+  .ach-side { min-width: 0; }
+  .ach-side button { font-size: 13px; padding: 5px 9px; letter-spacing: 0; }
+  .ach .name { font-size: 17px; }
+  .ach.ready .ach-prog { display: none; }   /* 待领取的进度条必满，手机上省掉 */
+  .ach-prog { gap: 8px; }
+  .ach-prog .meta { min-width: 0; }
+}
+.ach-head { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; }
+.ach-title { display: flex; align-items: center; gap: 8px; font-family: var(--hand); font-size: 26px; }
+.ach-title span { font-size: 38px; }
+.ach-sum { flex: 1; min-width: 240px; }
+.ach-sum b { color: var(--accent); font-size: 20px; }
+.ach-sum .bar { width: 100%; max-width: 460px; margin: 6px 0; }
+.ach-sum .meta { font-size: 13px; color: var(--ink-soft); }
+.home-title { font: inherit; font-size: 14px; color: var(--ink); background: #fffdf9; border: 2px solid var(--line); border-radius: 999px; padding: 3px 12px; margin-left: 12px; vertical-align: 8px; cursor: pointer; }
 .book-viewer { max-width: 680px; width: 92vw; max-height: 82vh; display: flex; flex-direction: column; text-align: left; }
 .book-viewer h2 { text-align: center; }
 .book-viewer .search { max-width: none; }

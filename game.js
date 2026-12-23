@@ -49,6 +49,8 @@
   const DEF_WALL = DC.walls[0].id, DEF_FLOOR = DC.floors[0].id;
 
   // ---------- 存档 ----------
+  // 累计计数器（成就用）：bought 买食材 / cooked 出餐 / harvested 收获次数 / earned 累计收入 / delivered 完成订单 / fails 下锅失败 / nightCooked 深夜做菜 / longAway 久别归来
+  const STATS0 = { bought: 0, cooked: 0, harvested: 0, earned: 0, delivered: 0, fails: 0, nightCooked: 0, longAway: 0 };
   function newState() {
     return {
       gold: D.config.startGold,
@@ -77,9 +79,10 @@
       lab: { benches: RS.startBenches, jobs: [], lv: {} },   // 食材研究：研究台数、进行中的研究 [{id, to, end}]、每种食材的研究等级
       settings: { music: true, sfx: true, devView: false },
       mastery: {},            // 料理熟练度点数 { 料理id: 点数 }
-      stats: { bought: 0, cooked: 0 },
+      stats: { ...STATS0 },
       methodsUsed: [],        // 用过的做法（成就）
       achievements: [],       // 已达成的成就
+      achClaimed: [],         // 已领取奖励的成就
       methods: D.methods.filter(m => !m.unlockCost).map(m => m.id),   // 已解锁的做法
       books: D.books.filter(b => !b.price).map(b => b.id),              // 已拥有的食谱书
       sold: 0,
@@ -92,8 +95,12 @@
       const s = JSON.parse(localStorage.getItem(SAVE_KEY));
       if (s && typeof s.gold === "number") {
         const st = migrate(Object.assign(newState(), s), s);
-        st.stats = Object.assign({ bought: 0, cooked: 0 }, st.stats);
+        // 旧存档没有记录完成过几张订单：按已走完的剧情订单折算（开发者模式送的不算）
+        const told = Object.entries(st.story).reduce((n, [id, k]) => n + (id in st.devPc ? st.devPc[id] : k), 0);
+        st.stats = Object.assign({ ...STATS0, delivered: told }, st.stats);
         st.settings = Object.assign({ music: true, sfx: true, devView: false }, st.settings);
+        // 手动领取之前的旧存档：已达成的成就当时已经自动发过奖，直接算领过
+        if (!Array.isArray(s.achClaimed)) st.achClaimed = [...st.achievements];
         return st;
       }
     } catch (e) {}
@@ -120,7 +127,8 @@
     st.seenIngs = [...new Set(st.seenIngs.map(k => RENAME[k] || k))].filter(k => ING[k]);
     st.processed = [...new Set((st.processed || []).map(k => RENAME[k] || k))].filter(k => ING[k]);
     // v0.23：删掉的重复料理换成保留下来的那道
-    const DM = (D.migration || {}).dishMap || {};
+    // 现在图鉴里还有的菜不换（否则像“焦糖苹果”这样后来又加回来的菜，每次读档都会被换掉）
+    const DM = Object.fromEntries(Object.entries((D.migration || {}).dishMap || {}).filter(([k]) => !DISH[k]));
     const remap = arr => [...new Set((arr || []).map(k => DM[k] || k))];
     st.dishes = remap(st.dishes); st.recipes = remap(st.recipes);
     if (st.dishStock) for (const [k, v] of Object.entries(st.dishStock)) if (DM[k]) { st.dishStock[DM[k]] = (st.dishStock[DM[k]] || 0) + v; delete st.dishStock[k]; }
@@ -247,7 +255,7 @@
       const c = 1 + (Math.random() < (RS.farmExtra[rLv(id) - 1] || 0) ? 1 : 0);   // 研究过的食材有几率多掉 1 份
       got[id] = (got[id] || 0) + c; addIng(id, c);
     }
-    f.spots[idx] = now + farmCdMs();
+    f.spots[idx] = now + farmCdMs(); S.stats.harvested++;
     return got;
   }
   const gotText = got => Object.entries(got).map(([id, n]) => `${ING[id].emoji}${ING[id].name}×${n}`).join(" ");
@@ -312,7 +320,7 @@
         sh.count--; sh.last += iv; gold += shelfPrice(DISH[sh.dish], mult); sold++;
       }
     }));
-    S.gold += gold; S.sold += sold;
+    S.gold += gold; S.sold += sold; S.stats.earned += gold;
     return { gold, sold };
   }
 
@@ -320,6 +328,7 @@
   let offlineMsg = null;
   (function offline() {
     const away = Date.now() - S.lastSeen;
+    if (away >= 12 * 3600 * 1000) S.stats.longAway++;
     const r = processShop(Date.now());
     const lab = processLab();
     const ready = readySpots();
@@ -503,7 +512,7 @@
   function renderHome() {
     document.querySelectorAll("#homeTabs button").forEach(b => b.classList.toggle("active", b.dataset.home === homeSub));
     document.querySelectorAll(".home-sub").forEach(el => el.classList.toggle("hidden", el.id !== "home-" + homeSub));
-    renderRoom();
+    renderRoom(); renderHomeTitle(); renderAchBadge();
     if (homeSub === "dishes") renderCodexEntry();
     renderCodex();
     if (homeSub === "unlocked") renderUnlocked();
@@ -1105,7 +1114,7 @@
     n = Math.min(n, canMake(r)); if (n < 1) return 0;
     r.ingredients.forEach(x => S.inventory[x] -= n);
     if (r.isProc) addIng(r.id, n * effYield(r));
-    else { S.dishStock[r.id] = (S.dishStock[r.id] || 0) + n; gainMastery(r.id, n); }
+    else { S.dishStock[r.id] = (S.dishStock[r.id] || 0) + n; gainMastery(r.id, n); if (new Date().getHours() < 5) S.stats.nightCooked += n; }
     if (!S.methodsUsed.includes(r.method)) S.methodsUsed.push(r.method);
     return n;
   }
@@ -1146,6 +1155,7 @@
     const sameIngs = RECIPES.filter(r => key(r.ingredients) === key(pot));
     const match = sameIngs.find(r => r.method === method);   // 自由试菜：不需要买书，试出来就能做
     if (!match) {   // 零惩罚：食材原样退回，只给温馨提示
+      S.stats.fails++;
       let tip = T("这个组合好像不太对劲……食材已经退回背包，换个搭配试试吧。");
       const close = RECIPES.find(r => r.ingredients.every(x => set.has(x)) || [...set].every(x => r.ingredients.includes(x)));
       if (sameIngs.length) tip = T("食材对了！但“{0}”好像不是正确的做法……（食材已退回）", METHOD[method].name);
@@ -1296,7 +1306,7 @@
     let gold = 0;
     plan.forEach(({ dish, n }) => { S.dishStock[dish] -= n; gold += priceOf(DISH[dish]) * n; });
     gold = Math.round(gold * OD.goldMult);
-    S.gold += gold; S.orders = S.orders.filter(x => x !== o);
+    S.gold += gold; S.stats.earned += gold; S.stats.delivered++; S.orders = S.orders.filter(x => x !== o);
     const p = PCARD[o.card];
     // 剧情订单：推进一步；最后一步送明信片。随机订单只给金币。
     let fresh = false, more = false;
@@ -1797,44 +1807,123 @@
   });
 
   // ---------- 成就 ----------
-  const ACAT = D.achievementCategories;
-  function achProgress(a) {
-    switch (a.type) {
-      case "dishes": return S.dishes.filter(id => DISH[id]).length;
-      case "bought": return S.stats.bought;
-      case "methodUsed": return S.methodsUsed.includes(a.method) ? 1 : 0;
-      case "methodsUnlocked": return S.methods.length;
-      case "masteryLv": return Math.max(1, ...Object.keys(S.mastery).filter(id => DISH[id]).map(masteryLv));
-      case "cooked": return S.stats.cooked;
-    }
-    return 0;
-  }
+  const ACAT = D.achievementCategories, ATIER = Object.fromEntries(D.achievementTiers.map(t => [t.id, t]));
+  const ACH = Object.fromEntries(D.achievements.map(a => [a.id, a]));
+  const realCards = () => S.postcards.filter(id => PCARD[id] && !(id in S.devPc));   // 开发者模式送的明信片不算
+  // 每种成就：v 当前进度；all（可选）= 当前内容的总数，给 target 写 "all" 的成就用
+  const ACH_TYPES = {
+    dishes: { v: () => S.dishes.filter(id => DISH[id]).length, all: D.dishes.length },
+    dishesCity: { v: a => S.dishes.filter(id => DISH[id] && DISH[id].city === a.city).length },
+    dishSet: { v: a => a.dishes.filter(id => S.dishes.includes(id)).length },
+    books: { v: () => S.books.length, all: D.books.length },
+    booksDone: { v: () => { const got = new Set(S.dishes); return D.books.filter(b => b.dishes.every(id => got.has(id))).length; }, all: D.books.length },
+    cities: { v: () => S.cities.length, all: D.cities.length },
+    bought: { v: () => S.stats.bought },
+    methodUsed: { v: a => S.methodsUsed.includes(a.method) ? 1 : 0 },
+    methodsUnlocked: { v: () => S.methods.length, all: D.methods.length },
+    masteryLv: { v: () => Math.max(1, ...Object.keys(S.mastery).filter(id => DISH[id]).map(masteryLv)) },
+    masteryMax: { v: () => Object.keys(S.mastery).filter(id => DISH[id] && masteryLv(id) >= MS.levels.length).length },
+    cooked: { v: () => S.stats.cooked },
+    zones: { v: () => Object.keys(S.farm).length, all: D.farm.zones.length },
+    processed: { v: () => PROC.filter(p => S.processed.includes(p.id)).length, all: PROC.length },
+    research: { v: a => Object.values(S.lab.lv).filter(l => l >= a.lv).length },
+    sold: { v: () => S.sold },
+    spShops: { v: () => Object.keys(S.sp).length, all: SP.shops.length },
+    spStars: { v: () => Object.keys(S.sp).filter(id => spStars(id) >= SP.stars.length).length },
+    postcards: { v: () => realCards().length, all: D.postcards.length },
+    postcardSets: { v: () => { const got = new Set(realCards()); return D.cities.filter(c => { const ps = D.postcards.filter(p => p.city === c.id); return ps.length && ps.every(p => got.has(p.id)); }).length; } },
+    decorOwned: { v: () => S.furniture.length + Object.values(S.decor).reduce((n, k) => n + k, 0) },
+    packs: { v: () => S.packs.length, all: DC.packs.length },
+    broke: { v: () => !DEV() && S.stats.earned >= 1000 && S.gold < 10 ? 1 : 0 },
+    stat: { v: a => S.stats[a.stat] || 0 },
+  };
+  const achProgress = a => ACH_TYPES[a.type] ? ACH_TYPES[a.type].v(a) : 0;
+  const achTarget = a => a.target === "all" ? ACH_TYPES[a.type].all : a.target;
+  const achPoints = () => S.achClaimed.reduce((n, id) => n + (ACH[id] ? ATIER[ACH[id].tier].points : 0), 0);
+  const ACH_MAX = D.achievements.reduce((n, a) => n + ATIER[a.tier].points, 0);
+  const titleAt = pts => D.titles.filter(t => pts >= t.points).pop();
+  const achDone = a => S.achievements.includes(a.id);
+  const achReady = a => achDone(a) && !S.achClaimed.includes(a.id);   // 达成了、奖励还没领
   function checkAchievements() {
-    let got = 0;
-    D.achievements.forEach(a => {
-      if (S.achievements.includes(a.id) || achProgress(a) < a.target) return;
-      S.achievements.push(a.id); S.gold += a.reward; got++;
-      setTimeout(() => toast(T("🏆 达成成就「{0}」！奖励 🪙{1}", a.name, a.reward)), 300 + got * 1900);
+    if (!$("title").classList.contains("gone")) return;   // 还在开始界面：等进了游戏再提示，免得被挡住
+    const got = D.achievements.filter(a => !achDone(a) && achProgress(a) >= achTarget(a));
+    if (!got.length) return;
+    got.forEach(a => S.achievements.push(a.id));
+    const msgs = got.length > 3 ? [T("🏆 一口气达成 {0} 个成就！去“我的家 → 成就”领奖励吧", got.length)]   // 旧存档补算：合并成一条
+      : got.map(a => T("🏆 达成成就「{0}」！去“我的家 → 成就”领奖励吧", a.name));
+    msgs.forEach((m, i) => setTimeout(() => toast(m), 300 + (i + 1) * 1900));
+    save(); renderAchBadge();
+    if (currentTab === "home" && homeSub === "achievements") renderAchievements();
+  }
+  // 领奖励：金币和成就点都在领取时到账
+  function claimAchievements(ids) {
+    const before = titleAt(achPoints()), list = ids.map(id => ACH[id]).filter(a => a && achReady(a));
+    if (!list.length) return;
+    const sum = list.reduce((n, a) => n + a.reward, 0);
+    list.forEach(a => S.achClaimed.push(a.id)); S.gold += sum;
+    const after = titleAt(achPoints());
+    save(); renderTop(); renderHomeTitle(); renderAchBadge(); renderAchievements();
+    toast(T("🎁 领取了 🪙{0}！", fmt(sum)));
+    if (after !== before) setTimeout(() => toast(T("🏅 获得新称号「{0}」！", after.name)), 1900);
+  }
+  // 有奖励没领时，底部“我的家”和“🏆 成就”标签上显示数量
+  function renderAchBadge() {
+    const n = D.achievements.filter(achReady).length;
+    ['[data-tab="home"]', '[data-home="achievements"]'].forEach(sel => {
+      const b = document.querySelector(sel); let el = b.querySelector(".nav-badge");
+      if (!n) { if (el) el.remove(); return; }
+      if (!el) { el = document.createElement("span"); el.className = "nav-badge"; b.appendChild(el); }
+      el.textContent = n;
     });
-    if (got) { save(); renderTop(); }
+  }
+  // “我的家”标题旁的称号牌，点一下去看成就
+  function renderHomeTitle() { const t = titleAt(achPoints()); $("homeTitle").textContent = `${t.emoji} ${t.name}`; }
+  $("homeTitle").addEventListener("click", () => { homeSub = "achievements"; renderHome(); });
+
+  let achCat = "near";   // 成就页当前分类；near = 快达成
+  function achCard(a) {
+    const c = ACAT.find(x => x.id === a.cat), tier = ATIER[a.tier], ok = achDone(a);
+    // 长条卡片，一行一个：左 图标 / 中 名称、说明、进度 / 右 难度、奖励
+    const row = (icon, main, side) => `<div class="card ach ${ok ? "done" : "locked"}${achReady(a) ? " ready" : ""}" style="--tier:${tier.color}">
+      <div class="ach-icon">${icon}</div><div class="ach-main">${main}</div>
+      <div class="ach-side"><span class="ach-tier">${tier.name}</span>${side}</div></div>`;
+    if (a.cat === "secret" && !ok) return row("❓", `<div class="name">${T("？？？")}</div><div class="meta">${a.hint}</div>`, "");
+    const target = achTarget(a), v = ok ? target : Math.min(achProgress(a), target);
+    // 主题菜单：已经研发出来的亮出贴纸，没研发的只显示“？”（和图鉴一致，不剧透）
+    const set = a.cat === "theme" ? `<div class="ach-set">${a.dishes.map(id => S.dishes.includes(id) ? `<span title="${DISH[id].name}">${dishArt(DISH[id], "s")}</span>` : `<span class="no">?</span>`).join("")}</div>` : "";
+    return row(ok ? "🏆" : c.emoji, `<div class="name">${a.name}</div><div class="meta">${a.desc}</div>${set}
+      <div class="ach-prog"><div class="bar"><i style="width:${v / target * 100}%"></i></div><span class="meta">${ok ? T("✔ 已达成") : `${fmt(v)} / ${fmt(target)}`}</span></div>`,
+      achReady(a) ? `<button data-claim="${a.id}">${T("领取")} 🪙${fmt(a.reward)}</button>` : `<span class="ach-gold">${ok ? T("已领取") + " " : ""}🪙${fmt(a.reward)}</span>`);
   }
   function renderAchievements() {
-    const done = S.achievements.length, total = D.achievements.length;
-    $("achList").innerHTML = `<div class="dex-total wide">${T("已达成 <b>{0}</b> / {1} 个成就", done, total)}</div>` + ACAT.map(c => {
-      const list = D.achievements.filter(a => a.cat === c.id);
-      const n = list.filter(a => S.achievements.includes(a.id)).length;
-      return `<div class="bag-label wide cat-head">${c.emoji} ${c.name} <small>${n}/${list.length}</small></div>` + list.map(a => {
-        const ok = S.achievements.includes(a.id), v = Math.min(achProgress(a), a.target);
-        return `<div class="card ach ${ok ? "done" : "locked"}">
-          <div class="ach-icon">${ok ? "🏆" : c.emoji}</div>
-          <div class="name">${a.name}</div>
-          <div class="meta">${a.desc}</div>
-          <div class="bar"><i style="width:${v / a.target * 100}%"></i></div>
-          <div class="meta">${ok ? T("✔ 已达成") : `${v} / ${a.target}`} · 🪙${a.reward}</div>
-        </div>`;
-      }).join("");
-    }).join("");
+    const pts = achPoints(), cur = titleAt(pts), next = D.titles.find(t => t.points > pts);
+    const from = cur.points, w = next ? (pts - from) / (next.points - from) * 100 : 100;
+    const near = D.achievements.filter(a => !achDone(a) && a.cat !== "secret")
+      .map(a => ({ a, r: achProgress(a) / achTarget(a) })).sort((x, y) => y.r - x.r || x.a.tier - y.a.tier).slice(0, 8).map(x => x.a);
+    // 能领奖励的排在最前面；“快达成”里也会列出所有还没领的
+    const ready = D.achievements.filter(achReady);
+    const list = achCat === "near" ? [...ready, ...near] : D.achievements.filter(a => a.cat === achCat).sort((x, y) => achReady(y) - achReady(x));
+    const pill = (id, text) => `<button data-ach="${id}" class="${achCat === id ? "active" : ""}">${text}</button>`;
+    $("achList").innerHTML = `<div class="ach-head wide">
+        <div class="ach-title"><span>${cur.emoji}</span><b>${cur.name}</b></div>
+        <div class="ach-sum">
+          <div>${T("已达成 <b>{0}</b> / {1} 个成就", D.achievements.filter(achDone).length, D.achievements.length)} · ${T("成就点 <b>{0}</b> / {1}", pts, ACH_MAX)}</div>
+          <div class="bar"><i style="width:${w}%"></i></div>
+          <div class="meta">${next ? T("再得 {0} 点 → {1}", next.points - pts, `${next.emoji} ${next.name}`) : T("已经是最高称号啦！")}</div>
+        </div>${ready.length ? `<button class="primary" id="claimAll">${T("🎁 一键领取 ×{0}", ready.length)}</button>` : ""}</div>
+      <div class="pills wide">${pill("near", T("🎯 快达成"))}${ACAT.map(c => {
+        const all = D.achievements.filter(a => a.cat === c.id);
+        return pill(c.id, `${c.emoji} ${c.name} <small>${all.filter(achDone).length}/${all.length}</small>${all.some(achReady) ? " 🎁" : ""}`);
+      }).join("")}</div>`
+      + (list.length ? list.map(achCard).join("") : `<p class="sub wide">${T("能看到的成就都达成啦！剩下的，藏在意想不到的地方。")}</p>`);
   }
+  $("achList").addEventListener("click", e => {
+    const one = e.target.closest("[data-claim]"); if (one) return claimAchievements([one.dataset.claim]);
+    if (e.target.closest("#claimAll")) return claimAchievements(D.achievements.map(a => a.id));
+    const b = e.target.closest("[data-ach]"); if (!b) return;
+    const x = $("achList").querySelector(".pills").scrollLeft;
+    achCat = b.dataset.ach; renderAchievements(); $("achList").querySelector(".pills").scrollLeft = x;   // 手机上保留滑动位置
+  });
 
   // ---------- 厨房：查看食谱书（可搜索，可一键放进锅里） ----------
   let bookQuery = "";
@@ -1935,7 +2024,7 @@
     };
   }
 
-  renderTitle();
+  renderTitle(); renderAchBadge();
   switchTab("home");
   preloadArt();
   setInterval(() => { if (!document.hidden) tick(performance.now()); }, 250);   // 页面不可见时不跑；店铺 / 农场按时间戳结算，不依赖帧率
