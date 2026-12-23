@@ -2026,7 +2026,7 @@ window.GAME_DATA = {
     "packs": [{"country":"china","price":0}, {"country":"japan","price":300}, {"country":"france","price":500}, {"country":"usa","price":600}, {"country":"italy","price":800}, {"country":"uk","price":900}, {"country":"germany","price":1000}, {"country":"korea","price":1100}, {"country":"thailand","price":1300}, {"country":"vietnam","price":1500}, {"country":"newzealand","price":1800}, {"country":"australia","price":2400}, {"country":"turkey","price":2600}, {"country":"egypt","price":2700}, {"country":"argentina","price":3000}, {"country":"india","price":3300}, {"country":"spain","price":3600}, {"country":"russia","price":3900}, {"country":"mexico","price":4200}, {"country":"portugal","price":4500}, {"country":"switzerland","price":4800}, {"country":"norway","price":5100}, {"country":"kenya","price":5400}, {"country":"south_africa","price":5700}],
     "cats": [{"id":"bed","name":"床与沙发","emoji":"🛏️"}, {"id":"table","name":"桌椅柜架","emoji":"🪑"}, {"id":"appliance","name":"家电与厨具","emoji":"📻"}, {"id":"ornament","name":"摆件","emoji":"🧸"}, {"id":"plant","name":"花草绿植","emoji":"🪴"}, {"id":"wall","name":"挂饰","emoji":"🖼️"}, {"id":"pet","name":"小动物","emoji":"🐈"}, {"id":"sign","name":"招牌与户外","emoji":"🪧"}],
     "walls": [
-      {"id":"w_apricot","name":"暖杏墙纸","price":0,"charm":0,"bg":"repeating-linear-gradient(90deg, rgba(255,255,255,.25) 0 22px, transparent 22px 44px), #f3dcc0"},
+      {"id":"w_apricot","name":"暖杏墙纸","price":0,"charm":0,"bg":"repeating-linear-gradient(90deg, rgba(255,255,255,.25) 0 22px, transparent 22px 44px), #f1ddc7"},
       {"id":"w_plank","name":"原木板墙","price":400,"charm":2,"bg":"repeating-linear-gradient(90deg, rgba(91,58,40,.18) 0 2px, transparent 2px 34px), linear-gradient(#d9a877, #c99462)"},
       {"id":"w_mint","name":"薄荷条纹","price":300,"charm":2,"bg":"repeating-linear-gradient(90deg, #d6eadb 0 18px, #eef7ef 18px 36px)"},
       {"id":"w_sakura","name":"樱花格纹","price":500,"charm":3,"bg":"radial-gradient(circle at 50% 50%, #f4b9c4 0 3px, transparent 4px) 0 0 / 28px 28px, repeating-linear-gradient(45deg, rgba(255,255,255,.5) 0 2px, transparent 2px 14px), #fbe1e4"},
@@ -2038,7 +2038,7 @@ window.GAME_DATA = {
       {"id":"w_night","name":"星空墙纸","price":1200,"charm":5,"bg":"radial-gradient(circle, #fff7c2 0 1.5px, transparent 2px) 0 0 / 46px 38px, radial-gradient(circle, #fff 0 1px, transparent 1.5px) 23px 19px / 46px 38px, linear-gradient(#34406b, #5b5e8c)"}
     ],
     "floors": [
-      {"id":"f_wood","name":"木地板","price":0,"charm":0,"bg":"repeating-linear-gradient(90deg, rgba(91,58,40,.12) 0 2px, transparent 2px 70px), #d9b48a"},
+      {"id":"f_wood","name":"木地板","price":0,"charm":0,"bg":"repeating-linear-gradient(90deg, rgba(91,58,40,.12) 0 2px, transparent 2px 70px), #d5b596"},
       {"id":"f_tatami","name":"榻榻米","price":500,"charm":3,"bg":"linear-gradient(90deg, #5f7a46 3px, transparent 3px) 0 0 / 90px 100%, repeating-linear-gradient(0deg, rgba(91,58,40,.1) 0 1px, transparent 1px 5px), #cdd59a"},
       {"id":"f_check","name":"黑白格地砖","price":600,"charm":3,"bg":"conic-gradient(#4a3022 25%, #f7efe0 0 50%, #4a3022 0 75%, #f7efe0 0) 0 0 / 32px 32px"},
       {"id":"f_terracotta","name":"赤陶砖","price":500,"charm":2,"bg":"linear-gradient(90deg, rgba(255,240,225,.6) 2px, transparent 2px) 0 0 / 36px 36px, linear-gradient(rgba(255,240,225,.6) 2px, transparent 2px) 0 0 / 36px 36px, #d0895f"},

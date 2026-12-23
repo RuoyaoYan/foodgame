@@ -401,7 +401,7 @@
 
   // ---------- 美术：图片位置 + 水彩贴纸 ----------
   // 把图片放到 images/ingredients/<食材id>.png、images/dishes/<料理id>.png 或 images/postcards/<明信片id>.png 就会自动替换 emoji
-  const WASH = ["#f4c3a6", "#c8dcae", "#b9d5e4", "#f3db97", "#eeb3ab", "#d3c5e6", "#f1cf9f", "#bfe0d2"];
+  const WASH = ["#f2c4a9", "#c8dcae", "#b9d5e4", "#f4daa7", "#eeb3ab", "#d3c5e6", "#eed0ac", "#bfe0d2"];
   const artOK = {};
   function washOf(id) { let h = 0; for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return WASH[h % WASH.length]; }
   // 图片地址带上版本号（和 sw.js 的 VERSION 一起改）：发版后浏览器不会沿用之前缓存的“图片不存在”
@@ -431,12 +431,12 @@
   }
   const ingArt = (id, size) => art("ingredients", id, ING[id].emoji, size);
   const dishArt = (d, size) => art("dishes", d.id, d.emoji, size);
-  const lockArt = size => art(null, "lock", "🔒", size, "#e4dccd");
+  const lockArt = size => art(null, "lock", "🔒", size, "#e4dcd0");
   const emoArt = (emoji, size, key) => art(null, key || emoji, emoji, size);
   // 家具 / 摆设：images/decor/<id>.png（水彩透明图），没有图时退回 emoji
   const decorArt = (d, size) => art("decor", d.id, d.emoji, size);
   // 我的家的房间图：默认墙纸 + 木地板时用 images/rooms/home.jpg，换了别的墙面 / 地板就用花纹
-  const ROOM_IMG = `images/rooms/home.jpg?${"v0.31"}`;
+  const ROOM_IMG = `images/rooms/home.jpg?${"v0.41"}`;
 
   // ---------- 导航 ----------
   $("bottomNav").addEventListener("click", e => {
