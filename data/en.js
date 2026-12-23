@@ -2754,7 +2754,7 @@ window.GAME_EN.ui = {
   "上移一层": "Bring forward one layer",
   "第 {0} 层": "Layer {0}",
   "图层高的挡在前面": "Higher layers appear in front",
-  "🎯 快达成": "🎯 Almost There",
+  "快达成": "Almost There",
   "成就点 <b>{0}</b> / {1}": "Achievement points <b>{0}</b> / {1}",
   "再得 {0} 点 → {1}": "{0} more points → {1}",
   "已经是最高称号啦！": "You hold the highest title!",
@@ -2764,7 +2764,7 @@ window.GAME_EN.ui = {
   "？？？": "???",
   "称号": "Title",
   "🎁 领取了 🪙{0}！": "🎁 Claimed 🪙{0}!",
-  "🎁 一键领取 ×{0}": "🎁 Claim All ×{0}",
+  "一键领取 ×{0}": "Claim All ×{0}",
   "领取": "Claim",
   "已领取": "Claimed"
 };

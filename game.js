@@ -418,6 +418,8 @@
   const artSrc = (kind, id) => `images/${kind}/${id}.png?${ASSET_V}`;
   let artDirty = false;
   function preloadArt() {
+    // 成就图标先载入（每张只载一次），打开成就页时不会空着
+    new Set(["achievements/cloche", "achievements/gift", "achievements/target", ...[...D.achievementCategories, ...D.titles, ...D.achievements].map(x => x.art)]).forEach(p => { new Image().src = `images/${p}.png?${ASSET_V}`; });
     const jobs = [...Object.keys(DITEM).map(id => ["decor", id]), ...D.ingredients.map(i => ["ingredients", i.id]), ...D.dishes.map(d => ["dishes", d.id]), ...D.postcards.map(p => ["postcards", p.id])];
     const idle = window.requestIdleCallback || (fn => setTimeout(fn, 60));
     (function batch() {          // 每批 20 张，放在空闲时间里，不和首屏抢带宽 / 主线程
@@ -1809,6 +1811,7 @@
   // ---------- 成就 ----------
   const ACAT = D.achievementCategories, ATIER = Object.fromEntries(D.achievementTiers.map(t => [t.id, t]));
   const ACH = Object.fromEntries(D.achievements.map(a => [a.id, a]));
+  const achImg = (p, cls = "") => `<img class="ach-img ${cls}" src="images/${p}.png?${ASSET_V}" alt="" fetchpriority="high">`;   // p = "文件夹/文件名"
   const realCards = () => S.postcards.filter(id => PCARD[id] && !(id in S.devPc));   // 开发者模式送的明信片不算
   // 每种成就：v 当前进度；all（可选）= 当前内容的总数，给 target 写 "all" 的成就用
   const ACH_TYPES = {
@@ -1877,21 +1880,21 @@
     });
   }
   // “我的家”标题旁的称号牌，点一下去看成就
-  function renderHomeTitle() { const t = titleAt(achPoints()); $("homeTitle").textContent = `${t.emoji} ${t.name}`; }
+  function renderHomeTitle() { const t = titleAt(achPoints()); $("homeTitle").innerHTML = achImg(t.art, "xs") + t.name; }
   $("homeTitle").addEventListener("click", () => { homeSub = "achievements"; renderHome(); });
 
   let achCat = "near";   // 成就页当前分类；near = 快达成
   function achCard(a) {
-    const c = ACAT.find(x => x.id === a.cat), tier = ATIER[a.tier], ok = achDone(a);
+    const tier = ATIER[a.tier], ok = achDone(a);
     // 长条卡片，一行一个：左 图标 / 中 名称、说明、进度 / 右 难度、奖励
     const row = (icon, main, side) => `<div class="card ach ${ok ? "done" : "locked"}${achReady(a) ? " ready" : ""}" style="--tier:${tier.color}">
       <div class="ach-icon">${icon}</div><div class="ach-main">${main}</div>
       <div class="ach-side"><span class="ach-tier">${tier.name}</span>${side}</div></div>`;
-    if (a.cat === "secret" && !ok) return row("❓", `<div class="name">${T("？？？")}</div><div class="meta">${a.hint}</div>`, "");
+    if (a.cat === "secret" && !ok) return row(achImg("achievements/cloche"), `<div class="name">${T("？？？")}</div><div class="meta">${a.hint}</div>`, "");
     const target = achTarget(a), v = ok ? target : Math.min(achProgress(a), target);
     // 主题菜单：已经研发出来的亮出贴纸，没研发的只显示“？”（和图鉴一致，不剧透）
     const set = a.cat === "theme" ? `<div class="ach-set">${a.dishes.map(id => S.dishes.includes(id) ? `<span title="${DISH[id].name}">${dishArt(DISH[id], "s")}</span>` : `<span class="no">?</span>`).join("")}</div>` : "";
-    return row(ok ? "🏆" : c.emoji, `<div class="name">${a.name}</div><div class="meta">${a.desc}</div>${set}
+    return row(achImg(a.art), `<div class="name">${a.name}</div><div class="meta">${a.desc}</div>${set}
       <div class="ach-prog"><div class="bar"><i style="width:${v / target * 100}%"></i></div><span class="meta">${ok ? T("✔ 已达成") : `${fmt(v)} / ${fmt(target)}`}</span></div>`,
       achReady(a) ? `<button data-claim="${a.id}">${T("领取")} 🪙${fmt(a.reward)}</button>` : `<span class="ach-gold">${ok ? T("已领取") + " " : ""}🪙${fmt(a.reward)}</span>`);
   }
@@ -1905,15 +1908,15 @@
     const list = achCat === "near" ? [...ready, ...near] : D.achievements.filter(a => a.cat === achCat).sort((x, y) => achReady(y) - achReady(x));
     const pill = (id, text) => `<button data-ach="${id}" class="${achCat === id ? "active" : ""}">${text}</button>`;
     $("achList").innerHTML = `<div class="ach-head wide">
-        <div class="ach-title"><span>${cur.emoji}</span><b>${cur.name}</b></div>
+        <div class="ach-title">${achImg(cur.art, "lg")}<b>${cur.name}</b></div>
         <div class="ach-sum">
           <div>${T("已达成 <b>{0}</b> / {1} 个成就", D.achievements.filter(achDone).length, D.achievements.length)} · ${T("成就点 <b>{0}</b> / {1}", pts, ACH_MAX)}</div>
           <div class="bar"><i style="width:${w}%"></i></div>
-          <div class="meta">${next ? T("再得 {0} 点 → {1}", next.points - pts, `${next.emoji} ${next.name}`) : T("已经是最高称号啦！")}</div>
-        </div>${ready.length ? `<button class="primary" id="claimAll">${T("🎁 一键领取 ×{0}", ready.length)}</button>` : ""}</div>
-      <div class="pills wide">${pill("near", T("🎯 快达成"))}${ACAT.map(c => {
+          <div class="meta">${next ? T("再得 {0} 点 → {1}", next.points - pts, next.name) : T("已经是最高称号啦！")}</div>
+        </div>${ready.length ? `<button class="primary" id="claimAll">${achImg("achievements/gift", "xs")}${T("一键领取 ×{0}", ready.length)}</button>` : ""}</div>
+      <div class="pills wide">${pill("near", achImg("achievements/target", "xs") + T("快达成"))}${ACAT.map(c => {
         const all = D.achievements.filter(a => a.cat === c.id);
-        return pill(c.id, `${c.emoji} ${c.name} <small>${all.filter(achDone).length}/${all.length}</small>${all.some(achReady) ? " 🎁" : ""}`);
+        return pill(c.id, `${achImg(c.art, "xs")}${c.name} <small>${all.filter(achDone).length}/${all.length}</small>${all.some(achReady) ? achImg("achievements/gift", "xs end") : ""}`);
       }).join("")}</div>`
       + (list.length ? list.map(achCard).join("") : `<p class="sub wide">${T("能看到的成就都达成啦！剩下的，藏在意想不到的地方。")}</p>`);
   }

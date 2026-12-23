@@ -2,6 +2,7 @@
 
 - 食材：`images/ingredients/<食材id>.png`
 - 菜品：`images/dishes/<菜品id>.png`
+- 成就专用图标：`images/achievements/<名字>.png`（256×256，在 `data/game.js` 成就的 `art` 里引用）
 
 文件名就是 `data/game.js` 里的 id，例如 `images/dishes/mapo_tofu.png`、`images/ingredients/tofu.png`。
 放进去后刷新页面就会自动替换 emoji；没有图片的继续显示水彩贴纸 emoji。
